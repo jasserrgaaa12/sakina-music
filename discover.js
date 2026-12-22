@@ -1,140 +1,70 @@
 const catalog=(()=>{
- const saved='Guardada|Saved|Yadda saxlanıldı', saveTrack='Descargar|Download|Endir', preview='Escuchar|Listen|Dinlə', online='Buscar en línea|Search online|Onlayn axtar', local='Mi biblioteca|My library|Kitabxanam', moreTracks='Más canciones|More songs|Daha çox mahnı'
- const genres=['Lo-fi','Pop','Piano','Chill','Rock','Jazz','Dance']
- const sample=new Audio(), jobs=new Map(), cache=new Map()
- let active=null, results=[],term='',busy=false,problem='',next=1,controller=null
- const title=x=>x.title||'–',key=x=>'ov-'+x.id, stored=x=>tracks.find(y=>y.credit?.id===x.id||y.file?.name===key(x)+'.mp3')
  function credit(x){
   if(!x||typeof x.license!=="string"||!/^([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})$/i.test(x.id))return ''
   let cc=/^https:\/\/creativecommons\.org\/(?:licenses|publicdomain)\/[a-z-]+\/\d\.\d\/?$/i.test(x.license_url||'')
   if(!cc)return ''
   return '<span class="attribution"><a href="https://openverse.org/audio/'+x.id+'/" target="_blank" rel="noreferrer">Openverse</a> · <a target="_blank" rel="noreferrer" href="'+esc(x.license_url)+'">CC '+esc(x.license.toUpperCase())+'</a></span>'
  }
- function valid(x){
-  if(!x||typeof x.license!=='string'||!credit(x)||x.mature||typeof x.title!=='string'||typeof x.creator!=='string')return false
-  try{let u=new URL(x.url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((/^prod-\d+\.storage\.jamendo\.com$/.test(u.hostname)&&/^mp3/.test(u.searchParams.get('format')))||(['upload.wikimedia.org','cdn.freesound.org','files.freemusicarchive.org','freemusicarchive.org'].includes(u.hostname)&&/\.mp3$/i.test(u.pathname)))}catch{return false}
+ const label='Enlaces guardados|Saved links|Yadda saxlanılan keçidlər', searchYT='Buscar en YouTube|Search YouTube|YouTube-da axtar', playHere='Ver aquí|Watch here|Burada izlə',addLink='Guardar enlace|Save link|Keçidi saxla',removeLink='Quitar enlace|Remove link|Keçidi sil',outside='Abrir en YouTube|Open in YouTube|YouTube-da aç'
+ const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(id)
+ const watch=id=>'https://www.youtube.com/watch?v='+id
+ let current='',saved=[]
+ try{saved=JSON.parse(localStorage.sakVideos||'[]').filter(x=>valid(x?.id)&&typeof x.name==='string')}catch{}
+ function parse(value){
+  try{
+   let raw=value.trim(),u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw)
+   if(u.username||u.password||u.port)return ''
+   let host=u.hostname.toLowerCase().replace(/^www\./,''),parts=u.pathname.split('/')
+   let id=host==='youtu.be'?parts[1]:['youtube.com','music.youtube.com','m.youtube.com','youtube-nocookie.com'].includes(host)?(parts[1]==='watch'?u.searchParams.get('v'):['shorts','live','embed'].includes(parts[1])?parts[2]:''):''
+   return valid(id)?id:''
+  }catch{return ''}
  }
  function box(){
-  return '<form id="onlineSearch"><input id="q" maxlength="140" type="search" enterkeyhint="search" placeholder="'+t('Canción, artista o género|Song, artist or genre|Mahnı, ifaçı və ya janr')+'" value="'+esc(query)+'"><button class="primary" type="submit" aria-label="'+t(online)+'">'+icon('search')+'<span>'+t(online)+'</span></button></form><div class="chips genres">'+genres.map((s,i)=>btn('genre:'+i,'',s)).join('')+'</div><small class="provider">'+t('Openverse · Música con licencia abierta. Solo se envía tu búsqueda al pulsar Buscar o elegir un género.|Openverse · Openly licensed music. Only your search term is shared when you search online or choose a genre.|Openverse · Açıq lisenziyalı musiqi. Yalnız onlayn axtarışda və ya janr seçdikdə sorğun göndərilir.')+'</small>'
+  return '<form id="onlineSearch"><input type="search" id="q" maxlength="500" enterkeyhint="search" autocomplete="off" placeholder="'+t('Canción, artista o enlace de YouTube|Song, artist or YouTube link|Mahnı, ifaçı və ya YouTube keçidi')+'" value="'+esc(query)+'"><div id="ytChoice">'+choice()+'</div></form><div id="ytScreen"></div><div id="ytSaved">'+links()+'</div>'
  }
- function resultHTML(x,i){
-  const has=stored(x),job=jobs.get(x.id),playing=active===x
-  let thumb='<img alt="" class="cover thumb" loading="lazy" referrerpolicy="no-referrer" src="https://api.openverse.org/v1/audio/'+x.id+'/thumb/">'
-  return '<div class="track found" data-result="'+x.id+'"><button class="artbutton" aria-label="'+t(playing?pause:preview)+' · '+esc(title(x))+'" data-do="listen:'+i+'">'+thumb+icon(playing?'pause':'play')+'</button><div class="grow"><b>'+esc(title(x))+'</b><small>'+esc(x.creator)+(x.duration?' · '+time(x.duration/1000):'')+'</small>'+credit(x)+'</div>'+(has?btn('stored:'+i,'check',saved,'saved'):job?btn('cancelSave:'+i,'x',job.label,'soft',t('Cancelar|Cancel|Ləğv et')):btn('saveOnline:'+i,'download',saveTrack,'soft getSong'))+'</div>'
+ function choice(){
+  let q=query.trim(),id=parse(q)
+  if(id)return btn('ytShow','play',playHere,'primary fill')
+  if(/^https?:\/\//i.test(q))return '<p>'+t('Pega el enlace de un video de YouTube.|Paste a YouTube video link.|YouTube videosunun keçidini daxil et.')+'</p>'
+  let href=q?'https://www.youtube.com/results?search_query='+encodeURIComponent(q):'https://www.youtube.com/'
+  return '<a id="ytOpen" target="_blank" rel="noopener noreferrer" href="'+href+'">'+icon('search')+t(q?searchYT:outside)+'</a><small>'+t('Para verlo aquí, copia el enlace del video en YouTube y pégalo arriba. Necesitas internet.|To watch here, copy the video link from YouTube and paste it above. Internet required.|Burada izləmək üçün YouTube video keçidini kopyalayıb yuxarıya yapışdır. İnternet lazımdır.')+'</small>'
+ }
+ function links(){
+  return saved.length?section(label)+saved.map((x,i)=>'<div class="row vidrow"><button class="row grow" data-do="ytPick:'+i+'">'+icon('play')+'<span class="cut">'+esc(x.name)+'</span></button>'+btn('ytRemove:'+i,'x','','',removeLink)+'</div>').join(''):''
  }
  function html(){
-  let arr=collection(),show=term&&term===query.trim(),localHits=arr.length&&query.trim()?section(local)+rows(arr):''
-  if(!show)return localHits+(query.trim()?'':section('Descubre música|Discover music|Musiqi kəşf et')+'<div class="genregrid">'+[0,1,3,2].map((v,i)=>'<button data-do="genre:'+v+'" style="background-image:linear-gradient(0deg,#090718cc,transparent),url('+i+'.jpg)">'+genres[v]+'</button>').join('')+'</div>')
-  return section('En línea|Online|Onlayn')+results.map(resultHTML).join('')+'<div class="netstatus" role="status">'+(busy?'<p>'+t('Buscando…|Searching…|Axtarılır…')+'</p>':problem?'<p>'+t(problem)+'</p>'+btn('again','refresh-cw','Reintentar|Retry|Yenidən cəhd et','soft'):(!results.length?'<p>'+t('No encontré MP3 con licencia abierta. Prueba otro artista o género.|No openly licensed MP3s found. Try another artist or genre.|Açıq lisenziyalı MP3 tapılmadı. Başqa ifaçı və ya janr seç.')+'</p>':'')+(next?btn('moreOnline','plus',moreTracks,'soft'):''))+'</div>'+localHits
+  if(parse(query))return ''
+  let found=collection()
+  return section(t('Mi música|My music|Musiqim'))+(found.length?rows(found):'<p>'+t('Sin coincidencias en tu biblioteca.|No matches in your library.|Kitabxanada nəticə yoxdur.')+'</p>')
  }
- async function coverArt(id){
-  try{
-   let r=await fetch('https://api.openverse.org/v1/audio/'+id+'/thumb/',{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
-   if(!r.ok||!/^image\/(jpeg|png|webp)/i.test(r.headers.get('content-type')))return null
-   let picture=await r.blob()
-   return picture.size<2000000?picture:null
-  }catch{return null}
+ function changedQuery(){
+  leave();$('#ytChoice').innerHTML=choice();$('#results').innerHTML=html();draw()
+ }
+ function leave(){current='';if($('#ytScreen'))$('#ytScreen').replaceChildren()}
+ function playVideo(id){
+  if(!valid(id))return
+  a.pause();cancelPending();query=watch(id);$('#q').value=query;$('#q').blur();changedQuery();current=id
+  $('#ytScreen').innerHTML='<iframe title="YouTube" src="https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><div class="between"><a target="_blank" rel="noopener noreferrer" href="'+watch(id)+'">'+t(outside)+'</a><span id="saveControl"></span>'+btn('ytClose','x','','',close)+'</div>'
+  $('#ytChoice').innerHTML='';refresh();$('#ytScreen').scrollIntoView({block:'nearest'})
  }
  function refresh(){
-  if(page!=='search'||!$('#results'))return
-  $('#results').innerHTML=html();draw()
+  if($('#ytSaved'))$('#ytSaved').innerHTML=links()
+  if($('#saveControl'))$('#saveControl').innerHTML=saved.some(x=>x.id===current)?icon('check'):btn('ytSave','plus',addLink,'soft')
+  draw()
  }
- function stop(){active=null;sample.pause();sample.removeAttribute('src');sample.load()}
- function changedQuery(){stop();controller?.abort();controller=null;if(query.trim()!==term){term='';results=[]}busy=false;refresh()}
- async function find(n=1){
-  let q=query.trim()
-  if(!q){$('#q')?.focus();return}
-  $('#q')?.blur();controller?.abort();stop()
-  if(n==1||term!==q){results=[];term=q;next=1}
-  let id=q+'::'+n,ctl=controller=new AbortController()
-  busy=true;problem='';refresh()
-  const timer=setTimeout(()=>ctl.abort('timeout'),18000)
-  try{
-   if(!cache.has(id)){
-    const params=new URLSearchParams({q:q==='Lo-fi'?'lofi':q,category:'music'})
-    if(n>1)params.set('page',n)
-    let r=await fetch('https://api.openverse.org/v1/audio/?'+params,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'})
-    if(!r.ok)throw Error(String(r.status))
-    let data=await r.json()
-    if(!Array.isArray(data.results))throw Error()
-    if(cache.size>=18)cache.delete(cache.keys().next().value)
-    cache.set(id,{items:data.results.filter(valid),next:data.page_count>n?n+1:0})
-   }
-   if(ctl!==controller||ctl.signal.aborted)return
-   let batch=cache.get(id)
-   for(let x of batch.items)if(!results.some(v=>v.id===x.id||v.url===x.url))results.push(x)
-   next=batch.next
-  }catch(e){
-   if(ctl!==controller||ctl.signal.aborted&&ctl.signal.reason!=='timeout')return
-   problem=e.message==='429'?'Openverse alcanzó su límite. Intenta más tarde.|Openverse rate limit reached. Try again later.|Openverse limiti doldu. Sonra yenidən cəhd et.':'No se pudo consultar Openverse. Revisa tu conexión o inténtalo más tarde.|Openverse unavailable. Check your connection or try later.|Openverse əlçatan deyil. Bağlantını yoxla və ya sonra yenidən cəhd et.'
-  }finally{clearTimeout(timer);if(ctl===controller){busy=false;refresh()}}
- }
- function listen(x){
-  if(active===x){stop();refresh();return}
-  let y=stored(x)
-  if(y){stop();start(y.id,ids());return}
-  stop();a.pause();active=x;sample.src=x.url;sample.volume=a.volume;refresh()
-  sample.play().catch(()=>{if(active===x){stop();refresh();toast(t('No se pudo reproducir esta pista.|Unable to play this track.|Mahnını oxutmaq mümkün olmadı.'))}})
- }
- sample.onended=()=>{stop();refresh()}
- function playable(file){
-  return new Promise((resolve,reject)=>{
-   let el=new Audio(),url=URL.createObjectURL(file),timer=setTimeout(()=>done(false),12000)
-   function done(ok){clearTimeout(timer);el.onloadedmetadata=el.onerror=null;URL.revokeObjectURL(url);ok?resolve(el.duration):reject(Error())}
-   el.onloadedmetadata=()=>done(isFinite(el.duration)&&el.duration>0);el.onerror=()=>done(false);el.preload='metadata';el.src=url;el.load()
-  })
- }
- async function download(x){
-  if(!x||jobs.has(x.id)||stored(x)||!valid(x))return
-  if(jobs.size>=3)return toast(t('Espera a que termine una descarga.|Wait for a download to finish.|Endirmənin bitməsini gözlə.'))
-  let job={ctl:new AbortController(),label:'…'},signal=job.ctl.signal
-  jobs.set(x.id,job);refresh()
-  let timeout=setTimeout(()=>job.ctl.abort('timeout'),90000)
-  try{
-   let picture=coverArt(x.id);let url=new URL(x.url)
-   if(url.hostname.endsWith('.jamendo.com'))url.searchParams.set('download','1')
-   let response
-   for(let src of new Set([url.href,x.url])){
-    try{response=await fetch(src,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(response.ok)break}catch(e){if(signal.aborted)throw e}
-   }
-   if(!response?.ok)throw Error()
-   let total=Number(response.headers.get('content-length')),limit=50e6
-   if(total>limit)throw Error('large')
-   let parts=[],bytes=0,reader=response.body.getReader(),last=0
-   while(true){
-    const {done,value}=await reader.read();if(done)break
-    bytes+=value.byteLength;if(bytes>limit){reader.cancel();throw Error('large')}
-    parts.push(value)
-    if(Date.now()-last>380){last=Date.now();job.label=total?Math.min(99,Math.floor(bytes/total*100))+'%':(bytes/1e6).toFixed(1)+' MB';const badge=$('[data-result="'+x.id+'"] button[data-do^="cancelSave:"]');if(badge&&badge.lastChild?.nodeType===3)badge.lastChild.textContent=job.label}
-   }
-   const file=new File(parts,[key(x),'.mp3'].join(''),{type:'audio/mpeg'})
-   const duration=await playable(file);const artwork=await picture
-   if(x.duration&&duration<x.duration/1000*.88)throw Error()
-   if(signal.aborted)throw Error();if(stored(x))return
-   let id=Date.now();while(track(id))id++
-   let item={id,file,picture:artwork,name:title(x),artist:x.creator,album:'Openverse',duration,credit:{id:x.id,license:x.license,license_url:x.license_url}}
-   await write(item);load(item)
-   state.meta[id]={name:item.name,artist:item.artist,album:item.album,credit:item.credit}
-   persist();navigator.storage?.persist?.().catch(()=>{})
-   if(page!=='search'&&!modal.open)render()
-   toast(t('Guardada en Biblioteca|Saved to Library|Kitabxanada saxlanıldı')+' · '+item.name)
-  }catch(e){
-   if(!signal.aborted||signal.reason==='timeout')toast(t(e.message==='large'?'Máximo 50 MB por pista.|Maximum 50 MB per track.|Hər mahnı üçün maksimum 50 MB.':e.name==='QuotaExceededError'?'No hay espacio disponible.|Storage full.|Yaddaş doludur.':'No se pudo guardar. Prueba otra canción o revisa tu conexión.|Could not save. Try another track or check your connection.|Saxlamaq mümkün olmadı. Başqa mahnı seç və ya bağlantını yoxla.'))
-  }finally{clearTimeout(timeout);jobs.delete(x.id);refresh()}
- }
+ function storeLinks(list){try{localStorage.sakVideos=JSON.stringify(list);saved=list;refresh()}catch{toast(t(bad))}}
+ function resumeLocal(){if(current){leave();if($('#ytChoice')){$('#ytChoice').innerHTML=choice();draw()}}}
  function action(k,i){
   switch(k){
-   case 'genre':query=genres[i];$('#q').value=query;find();break
-   case 'moreOnline':case 'again':find(next||1);break
-   case 'listen':listen(results[i]);break
-   case 'saveOnline':download(results[i]);break
-   case 'cancelSave':jobs.get(results[i].id)?.ctl.abort();break
-   case 'stored':target=stored(results[i]);if(target)choose();break
+   case 'ytShow':playVideo(parse(query));break
+   case 'ytPick':playVideo(saved[i]?.id);break
+   case 'ytClose':query='';$('#q').value='';changedQuery();break
+   case 'ytSave':pop(t(addLink),'<input id="ytName" maxlength="100" placeholder="'+t('Nombre de la canción|Song name|Mahnının adı')+'">'+btn('ytConfirm','check',save,'primary'));$('#ytName').focus();break
+   case 'ytConfirm':{let name=$('#ytName').value.trim();modal.close();if(valid(current))storeLinks([{id:current,name:name||'YouTube · '+current},...saved.filter(x=>x.id!==current)]);break}
+   case 'ytRemove':storeLinks(saved.filter((x,j)=>j!==i));break
    default:return false
   }return true
  }
- document.addEventListener('submit',e=>{if(e.target.id==='onlineSearch'){e.preventDefault();find()}})
- function leave(){stop();controller?.abort();controller=null;busy=false;term='';results=[]}
- function resumeLocal(){if(active){stop();refresh()}}
- return {box,html,action,changedQuery,leave,resumeLocal,credit,refresh}
+ document.addEventListener('submit',e=>{if(e.target.id==='onlineSearch'){e.preventDefault();if(parse(query))playVideo(parse(query));else if(query.trim())$('#ytOpen')?.click()}})
+ return {box,html,action,changedQuery,leave,resumeLocal,credit}
 })()
