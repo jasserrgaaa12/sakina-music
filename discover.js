@@ -19,26 +19,112 @@ const catalog=(()=>{
    return valid(id)?id:''
   }catch{return ''}
  }
+ const getAudio='Descargar audio|Download audio|Audionu endir',paste='Pegar enlace|Paste link|Keçidi yapışdır',stopGet='Cancelar|Cancel|Ləğv et'
+ const guide='Pega un enlace directo HTTPS a un audio que puedas descargar. Los enlaces de YouTube se reproducen en línea.|Paste a direct HTTPS link to audio you can download. YouTube links play online.|Endirməyə icazə verilən audio faylının birbaşa HTTPS keçidini daxil et. YouTube videoları onlayn açılır.'
+ const unsuitable='Este enlace no entrega un archivo de audio compatible. Usa el enlace directo de descarga, no la página de la canción.|This link does not return a supported audio file. Use the direct download link instead of a song page.|Bu keçid uyğun audio faylı açmır. Mahnının səhifəsi əvəzinə birbaşa endirmə keçidindən istifadə et.'
+ const failed='No se pudo descargar. Revisa tu conexión. Si el sitio bloquea la descarga, guarda el audio autorizado en Archivos y usa Importar música.|Download failed. Check your connection. If the site blocks downloads, save permitted audio in Files and use Import music.|Endirmə alınmadı. İnterneti yoxla. Sayt endirməni bloklayırsa, icazəli audionu Fayllarda saxla və Musiqi idxal et düyməsinə toxun.'
+ const big='El archivo supera los 80 MB.|The file exceeds 80 MB.|Fayl 80 MB-dan böyükdür.'
+ let job=null,message='',lastId=null
+ const isURL=q=>/^[a-z][a-z0-9+.-]*:\/\//i.test(q.trim())
+ function direct(q){
+  try{
+   let u=new URL(q.trim())
+   if(u.protocol!=='https:'||u.username||u.password||u.port||!u.hostname.includes('.')||/^(?:\d+\.){3}\d+$/.test(u.hostname)||/(^|\.)(localhost|local|internal|youtube\.com|youtube-nocookie\.com|youtu\.be|googlevideo\.com|spotify\.com|music\.apple\.com)\.?$/i.test(u.hostname))return null
+   return u
+  }catch{return null}
+ }
+ function status(){
+  let el=$('#audioStatus');if(!el)return
+  el.innerHTML=job?'<div class="row"><progress class="grow" '+(job.total?'max="'+job.total+'" value="'+job.size+'"':'')+'></progress><span>'+job.progress+'</span>'+btn('cancelGet','x','','',stopGet)+'</div>':message?'<p>'+esc(message)+'</p>'+(lastId&&track(lastId)?'<div class="row">'+btn('songFromURL','play',play,'primary fill')+btn('lib','library',lib,'soft')+'</div>':''):''
+  draw()
+ }
+ async function pasteLink(){
+  try{
+   let val=(await navigator.clipboard.readText()).trim()
+   if(!$('#q'))return
+   if(!isURL(val)&&!parse(val))throw Error()
+   $('#q').value=query=val;changedQuery();$('#q').blur()
+  }catch{$('#q')?.focus();toast(t('Mantén pulsado el campo y toca Pegar.|Touch and hold the field and tap Paste.|Sahəni basıb saxla və Yapışdır seç.'))}
+ }
+ function checkAudio(file){
+  return new Promise((resolve,reject)=>{
+   const el=document.createElement('audio'),url=URL.createObjectURL(file),timer=setTimeout(()=>finish(false),16000)
+   function finish(ok){clearTimeout(timer);el.onloadedmetadata=el.onerror=null;URL.revokeObjectURL(url);ok?resolve(el.duration):reject(Error('invalid'))}
+   el.onloadedmetadata=()=>finish(Number.isFinite(el.duration)&&el.duration>0)
+   el.onerror=()=>finish(false);el.preload='metadata';el.src=url;el.load()
+  })
+ }
+ async function download(){
+  const url=direct(query)
+  if(job||!url)return
+  $('#q')?.blur()
+  const ctl=new AbortController(),signal=ctl.signal
+  job={ctl,progress:'…',size:0,total:0};message='';lastId=null;status()
+  const timeout=setTimeout(()=>ctl.abort('timeout'),120000)
+  try{
+   let response=await fetch(url.href,{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+   if(!response.ok||!response.body)throw Error('network')
+   const mime=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()
+   const types={'audio/mpeg':'mp3','audio/mp3':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/x-aac':'aac','audio/wav':'wav','audio/wave':'wav','audio/x-wav':'wav','audio/flac':'flac','audio/x-flac':'flac','audio/ogg':'ogg'}
+   let ext=types[mime],name=new URL(response.url).pathname.split('/').pop()
+   try{name=decodeURIComponent(name)}catch{}
+   if(!ext&&['application/octet-stream','application/ogg','binary/octet-stream',''].includes(mime)&&audioExt.test(name))ext=name.split('.').pop().toLowerCase()
+   if(!ext){await response.body.cancel();throw Error('invalid')}
+   let limit=80e6;job.total=Number(response.headers.get('content-length'))||0
+   if(job.total>limit){await response.body.cancel();throw Error('large')}
+   let reader=response.body.getReader(),parts=[],stamp=0
+   while(true){
+    const {done,value}=await reader.read()
+    if(done)break
+    job.size+=value.length
+    if(job.size>limit){await reader.cancel();throw Error('large')}
+    parts.push(value)
+    if(Date.now()-stamp>300){stamp=Date.now();job.progress=job.total?Math.min(99,Math.floor(100*job.size/job.total))+'%':(job.size/1e6).toFixed(1)+' MB';status()}
+   }
+   if(!job.size)throw Error('invalid')
+   let filename=(name.replace(/\.[^.]+$/,'').replace(/[\x00-\x1f/\\:*?"<>|]/g,'_').slice(0,155)||'Audio')+'.'+ext
+   const file=new File(parts,filename,{type:Object.keys(types).find(x=>types[x]===ext)})
+   let duration=await checkAudio(file)
+   if(signal.aborted)throw Error('abort')
+   const existing=tracks.find(x=>x.file?.name===filename&&x.file.size===file.size)
+   if(existing){lastId=existing.id;message=t('Ya está en tu biblioteca|Already in your library|Artıq kitabxanandadır')+' · '+existing.name}
+   else{
+    let id=Date.now();while(track(id))id++
+    job.progress=t('Guardando|Saving|Saxlanılır');status()
+    await addFile(file,id,signal)
+    let x=track(id);x.duration=duration;lastId=id
+    message=t('Guardada en tu biblioteca|Saved to your library|Kitabxananda saxlanıldı')+' · '+x.name
+    navigator.storage?.persist?.().catch(()=>{})
+   }
+  }catch(e){
+   message=signal.aborted&&signal.reason!=='timeout'?t('Descarga cancelada|Download cancelled|Endirmə ləğv edildi'):t(e.message==='large'?big:e.message==='invalid'?unsuitable:e.name==='QuotaExceededError'?'No hay espacio disponible.|Storage full.|Yaddaş doludur.':failed)
+  }finally{
+   clearTimeout(timeout);job=null
+   if(page==='search')status()
+   else{if(!modal.open)render();toast(message)}
+  }
+ }
  function box(){
-  return '<form id="onlineSearch"><input type="search" id="q" maxlength="500" enterkeyhint="search" autocomplete="off" placeholder="'+t('Canción, artista o enlace de YouTube|Song, artist or YouTube link|Mahnı, ifaçı və ya YouTube keçidi')+'" value="'+esc(query)+'"><div id="ytChoice">'+choice()+'</div></form><div id="ytScreen"></div><div id="ytSaved">'+links()+'</div>'
+  return '<form id="onlineSearch"><input type="search" id="q" maxlength="4096" enterkeyhint="search" autocomplete="off" placeholder="'+t('Canción, artista o enlace|Song, artist or link|Mahnı, ifaçı və ya keçid')+'" value="'+esc(query)+'"><div id="ytChoice">'+choice()+'</div></form><div id="audioStatus" role="status"></div><div id="ytScreen"></div><div id="ytSaved">'+links()+'</div>'
  }
  function choice(){
   let q=query.trim(),id=parse(q)
-  if(id)return btn('ytShow','play',playHere,'primary fill')
-  if(/^https?:\/\//i.test(q))return '<p>'+t('Pega el enlace de un video de YouTube.|Paste a YouTube video link.|YouTube videosunun keçidini daxil et.')+'</p>'
+  if(id)return btn('ytShow','play',playHere,'primary fill')+'<small>'+t('YouTube · Solo en línea. Puedes guardar el enlace.|YouTube · Online only. You can save the link.|YouTube · Yalnız onlayn. Keçidi saxlaya bilərsən.')+'</small>'
+  if(direct(q))return btn('audioGet','download',getAudio,'primary')+'<small>MP3 · M4A · AAC · WAV · FLAC · OGG · 80 MB</small>'
+  if(isURL(q))return '<p>'+t(guide)+'</p>'
   let href=q?'https://www.youtube.com/results?search_query='+encodeURIComponent(q):'https://www.youtube.com/'
-  return '<a id="ytOpen" target="_blank" rel="noopener noreferrer" href="'+href+'">'+icon('search')+t(q?searchYT:outside)+'</a><small>'+t('Para verlo aquí, copia el enlace del video en YouTube y pégalo arriba. Necesitas internet.|To watch here, copy the video link from YouTube and paste it above. Internet required.|Burada izləmək üçün YouTube video keçidini kopyalayıb yuxarıya yapışdır. İnternet lazımdır.')+'</small>'
+  return '<div class="row linktools">'+(!q?btn('pasteURL','download',paste,'soft').replace('<button ','<button type="button" '):'')+'<a id="ytOpen" target="_blank" rel="noopener noreferrer" href="'+href+'">'+icon('search')+t(q?searchYT:outside)+'</a></div><small>'+t(guide)+'</small>'
  }
  function links(){
   return saved.length?section(label)+saved.map((x,i)=>'<div class="row vidrow"><button class="row grow" data-do="ytPick:'+i+'">'+icon('play')+'<span class="cut">'+esc(x.name)+'</span></button>'+btn('ytRemove:'+i,'x','','',removeLink)+'</div>').join(''):''
  }
  function html(){
-  if(parse(query))return ''
+  if(isURL(query)||parse(query))return ''
   let found=collection()
   return section(t('Mi música|My music|Musiqim'))+(found.length?rows(found):'<p>'+t('Sin coincidencias en tu biblioteca.|No matches in your library.|Kitabxanada nəticə yoxdur.')+'</p>')
  }
  function changedQuery(){
-  leave();$('#ytChoice').innerHTML=choice();$('#results').innerHTML=html();draw()
+  leave();if(!job){message='';lastId=null;status()}$('#ytChoice').innerHTML=choice();$('#results').innerHTML=html();draw()
  }
  function leave(){current='';if($('#ytScreen'))$('#ytScreen').replaceChildren()}
  function playVideo(id){
@@ -56,6 +142,10 @@ const catalog=(()=>{
  function resumeLocal(){if(current){leave();if($('#ytChoice')){$('#ytChoice').innerHTML=choice();draw()}}}
  function action(k,i){
   switch(k){
+   case 'pasteURL':pasteLink();break
+   case 'cancelGet':job?.ctl.abort();break
+   case 'songFromURL':if(track(lastId)){start(lastId,ids());page='lib';resetLibrary();render(true)}break
+   case 'audioGet':download();break
    case 'ytShow':playVideo(parse(query));break
    case 'ytPick':playVideo(saved[i]?.id);break
    case 'ytClose':query='';$('#q').value='';changedQuery();break
@@ -65,6 +155,6 @@ const catalog=(()=>{
    default:return false
   }return true
  }
- document.addEventListener('submit',e=>{if(e.target.id==='onlineSearch'){e.preventDefault();if(parse(query))playVideo(parse(query));else if(query.trim())$('#ytOpen')?.click()}})
- return {box,html,action,changedQuery,leave,resumeLocal,credit}
+ document.addEventListener('submit',e=>{if(e.target.id==='onlineSearch'){e.preventDefault();if(parse(query))playVideo(parse(query));else if(direct(query))download();else if(query.trim())$('#ytOpen')?.click()}})
+ return {box,html,status,action,changedQuery,leave,resumeLocal,credit}
 })()

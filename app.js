@@ -38,7 +38,7 @@ function render(anim=false){
  if(list||page=='lib')html+='<div class="row listtools">'+(arr.length?btn('all','play',play,'primary fill'):'')+(list&&index()>=0?btn('pick','plus','','circle',songs)+btn('rename','pencil','','circle',edit)+btn('delete','trash-2','','circle',del):'')+'</div>'
  if(page=='search')html+='<div id=results>'+catalog.html()+'</div>';else if(page=='lib'&&groupsMode())html+=groupsHTML();else if(page!='lists')html+='<div id=results>'+rows(page=='home'?arr.slice(0,5):arr)+'</div>'
  main.innerHTML=html;if(anim){main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');scrollTo(0,0)}
- player();extras()
+ player();extras();if(page==='search')catalog.status()
 }
 function controls(big){return '<div class=ctrl>'+btn('shuffle','shuffle','',(big?'':'desk ')+(shuffle?'on':''),'Aleatorio|Shuffle|Qarışıq')+btn('prev','skip-back','','fill '+(big?'':'desk'),back)+btn('toggle',a.paused?'play':'pause','','fill primary',a.paused?play:pause)+btn('next','skip-forward','','fill','Siguiente|Next|Növbəti')+btn('repeat',repeat==2?'repeat-1':'repeat','',(big?'':'desk ')+(repeat?'on':''),'Repetir|Repeat|Təkrar')+'</div>'}
 const timeline=()=>'<div class=timeline><time></time><input aria-label="'+t('Posición|Position|Mövqe')+'" type=range class=seek min=0 max=1000 value=0><time>'+time(a.duration||cur.duration)+'</time></div>'
@@ -108,11 +108,11 @@ document.onclick=e=>{
 const stem=f=>f.split('/').pop().replace(/\.[^.]+$/,'').toLowerCase()
 function load(x){let art=x.picture?URL.createObjectURL(x.picture):x.id%4+'.jpg';tracks.unshift({...x,...state.meta[x.id],art,url:URL.createObjectURL(x.file)})}
 function write(x){return new Promise((resolve,reject)=>{let tx=db.transaction('files','readwrite');tx.objectStore('files').put(x);tx.oncomplete=resolve;tx.onabort=reject})}
-async function addFile(file,id){
+async function addFile(file,id,signal){
  let tags=await new Promise(res=>{let timer=setTimeout(()=>res({}),3500);jsmediatags.read(file,{onSuccess:r=>{clearTimeout(timer);res(r.tags)},onError:()=>res({})})})
  let parts=file.name.replace(/\.[^.]+$/,'').split(' - '),picture=tags.picture
  let x={id,file,album:tags.album||'',name:tags.title||parts.pop(),artist:tags.artist||parts.join(' - ')||t(lib),picture:picture&&/^image\/(jpeg|jpg|png|webp)$/i.test(picture.format)?new Blob([new Uint8Array(picture.data)],{type:picture.format}):null,lyric:tags.lyrics?.lyrics||''}
- await write(x);load(x)
+ if(signal?.aborted)throw Error("abort");await write(x);load(x)
 }
 const audioExt=/\.(mp3|m4a|aac|wav|ogg|flac)$/i
 $('#files').onchange=async e=>{
