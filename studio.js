@@ -1,32 +1,35 @@
 const statsLabel='Actividad|Activity|Fəaliyyət',queueLabel='Cola de reproducción|Play queue|Oxutma növbəsi',albumLabel='Álbum|Album|Albom',recent='Escuchadas recientemente|Recently played|Son dinlənilənlər',artists='Artistas|Artists|İfaçılar',albums='Álbumes|Albums|Albomlar',topLabel='Más escuchadas|Most played|Ən çox dinlənilənlər',sleepLabel='Temporizador|Sleep timer|Yuxu taymeri',appearance='Apariencia|Appearance|Görünüş',sound='Reproducción|Playback|Oxutma',storageLabel='Almacenamiento|Storage|Yaddaş',customArt='Cambiar portada|Change cover|Üz qabığını dəyiş',reorder='Ordenar|Reorder|Sırala',trLabel='Traducir|Translate|Tərcümə et',autoLabel='Buscar en línea|Look up online|İnternetdə axtar',restoreLabel='Recuperar listas|Restore playlists|Pleylistləri bərpa et',none='Desactivado|Off|Söndürülüb',missing='Sin resultados. Revisa el título, el artista y la conexión.|No match. Check the title, artist and connection.|Nəticə yoxdur. Adı, ifaçını və bağlantını yoxla.'
-const opts=JSON.parse(localStorage.sakOptions||'{}'),historyLog=JSON.parse(localStorage.sakPlay||'[]')
+const opts=JSON.parse(Profiles.memory.sakOptions||'{}'),historyLog=JSON.parse(Profiles.memory.sakPlay||'[]')
 let mode=0,group=null,period=7,sleepAt=0,sleepId,logged=false,translation=null,karaoke=false,context,analyser,frame,fade,channel,compressor,backupTimer,orderList,drag,gesture,historyMode=false
 const themes=['Lavanda|Lavender|Lavanda','Negro|Black|Qara','Azul|Blue|Mavi','Blanco|White|Ağ'],langs=['Español','English','Azərbaycanca'],codes=['es','en','az'],modes=[songs,artists,albums,recent,topLabel],wide=(key,n,title,selected=false)=>btn(key,n,title,'wide '+(selected?'active':'')),chips=html=>'<div class=chips>'+html+'</div>',tag=(k,title,selected)=>btn(k,'',title,selected?'selected':''),para=label=>'<p>'+t(label)+'</p>',validPhoto=p=>typeof p=='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)
 function remember(){
- try{let raw=JSON.stringify(state);localStorage.music=raw;let {pl,likes,meta}=state;let copy=JSON.stringify({pl,likes,meta});if(copy!==lastSnapshot){lastSnapshot=copy;clearTimeout(backupTimer);backupTimer=setTimeout(()=>snapshot(copy),500)}}catch{toast(t(bad))}
+ try{let raw=JSON.stringify(state);Profiles.memory.music=raw;let {pl,likes,meta}=state;let copy=JSON.stringify({pl,likes,meta});if(copy!==lastSnapshot){lastSnapshot=copy;clearTimeout(backupTimer);backupTimer=setTimeout(()=>snapshot(copy),500)}}catch{toast(t(bad))}
 }
 let lastSnapshot,snapshots
 function snapshot(raw){
+ if(Profiles.active)return Profiles.snapshot(raw)
  if(!snapshots)return
  let st=snapshots.transaction('lists','readwrite').objectStore('lists')
  let now=Date.now();st.put(raw,now);let keys=st.getAllKeys();keys.onsuccess=()=>keys.result.slice(0,-8).forEach(k=>st.delete(k))
 }
 function initialize(){
+ if(Profiles.active){if(!Profiles.history.length)snapshot(JSON.stringify(state))}else{
  let req=indexedDB.open('sakina-snapshots',1);req.onupgradeneeded=()=>req.result.createObjectStore('lists')
  req.onsuccess=()=>{snapshots=req.result;let q=snapshots.transaction('lists').objectStore('lists').count();q.onsuccess=()=>{if(!q.result)snapshot(JSON.stringify(state))}}
+ }
  applyOpts();media();
  if(!sessionStorage.sakHello){sessionStorage.sakHello=1;document.body.classList.add('welcome');setTimeout(()=>document.body.classList.remove('welcome'),1600)}
  if(navigator.mediaSession)for(let [action,fn] of Object.entries({play:resume,pause:()=>a.pause(),seekto:e=>a.currentTime=e.seekTime,seekforward:e=>a.currentTime+=e.seekOffset||10,seekbackward:e=>a.currentTime-=e.seekOffset||10}))try{navigator.mediaSession.setActionHandler(action,fn)}catch{}
 }
 function media(){if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:cur.name,artist:cur.artist,album:cur.album||'Sakina Music',artwork:[{src:cur.art}]})}
 function applyOpts(){
- localStorage.sakOptions=JSON.stringify(opts);document.body.dataset.theme=opts.theme||0;document.body.classList.toggle('vinyl',!!opts.vinyl)
+ Profiles.memory.sakOptions=JSON.stringify(opts);document.body.dataset.theme=opts.theme||0;document.body.classList.toggle('vinyl',!!opts.vinyl)
  document.querySelector('meta[name=theme-color]').content=['#12111b','#050505','#081625','#f7f6fc'][opts.theme||0]
 }
 function syncRecent(){let zone=$('#historyStrip');if(zone){zone.innerHTML=recentStrip();draw()}}
 function logPlay(){
  if(logged)return
- logged=true;if(opts.online&&cur.file&&(!cur.lyric||!cur.picture))lookup(cur,false);historyLog.unshift([cur.id,Date.now()]);historyLog.splice(6000);localStorage.sakPlay=JSON.stringify(historyLog)
+ logged=true;if(opts.online&&cur.file&&(!cur.lyric||!cur.picture))lookup(cur,false);historyLog.unshift([cur.id,Date.now()]);historyLog.splice(6000);Profiles.memory.sakPlay=JSON.stringify(historyLog)
 }
 function changed(){energy=0;blockedId=null;logged=false;translation=null;karaoke=false;media();if(channel){channel.trim.gain.cancelScheduledValues(0);channel.trim.gain.value=1;}if(opts.online&&cur.file&&(!cur.lyric||!cur.picture))lookup(cur,false)}
 function ranked(days=0,sort=false){
@@ -69,7 +72,7 @@ modal.addEventListener('pointermove',e=>{if(drag){drag.item.style.transform='tra
 modal.addEventListener('pointerup',e=>{if(!drag)return;let item=drag.item;item.style.transform='';item.classList.remove('moving');drag=null;let items=[...modal.querySelectorAll('.move')];let dist=b=>Math.abs(b.getBoundingClientRect().top+b.offsetHeight/2-e.clientY);moveItem(+item.dataset.pos,+items.sort((a,b)=>dist(a)-dist(b))[0].dataset.pos)})
 modal.onpointercancel=()=>{if(drag){drag.item.style.transform='';drag.item.classList.remove('moving');drag=null}}
 function settings(){
- pop(t(config),'<div class=languages>'+chips(langs.map((s,i)=>tag('lang:'+codes[i],s,codes[i]==lang)).join(''))+'</div>'+section(appearance)+'<div class=themes>'+themes.map((s,i)=>'<button class="'+((opts.theme||0)==i?'selected':'')+'" data-do="theme:'+i+'"><span></span>'+t(s)+'</button>').join('')+'</div>'+check('vinyl','disc-3','Vinilo animado|Spinning vinyl|Fırlanan vinil')+wide('sound','audio-lines',sound)+wide('timer','timer',sleepLabel)+wide('storage','hard-drive',storageLabel)+wide('network','globe',autoLabel)+'<small>Sakina Music · 2.0</small>')
+ pop(t(config),Profiles.menu()+'<div class=languages>'+chips(langs.map((s,i)=>tag('lang:'+codes[i],s,codes[i]==lang)).join(''))+'</div>'+section(appearance)+'<div class=themes>'+themes.map((s,i)=>'<button class="'+((opts.theme||0)==i?'selected':'')+'" data-do="theme:'+i+'"><span></span>'+t(s)+'</button>').join('')+'</div>'+check('vinyl','disc-3','Vinilo animado|Spinning vinyl|Fırlanan vinil')+wide('sound','audio-lines',sound)+wide('timer','timer',sleepLabel)+wide('storage','hard-drive',storageLabel)+wide('network','globe',autoLabel)+'<small>Sakina Music · 2.1</small>')
 }
 const check=(key,n,title)=>'<button class="wide toggle" data-do="flag:'+key+'">'+icon(n)+t(title)+'<span role=switch aria-checked="'+!!opts[key]+'"></span></button>'
 function timer(){
@@ -80,8 +83,9 @@ function storage(){
  pop(t(storageLabel),'<h1>'+(size/1e6).toFixed(1)+' MB</h1><small>'+count(tracks.filter(x=>x.file).length)+'</small><p id=quota></p>'+wide('import','cloud-upload',imp)+wide('export','download','Exportar ZIP|Export ZIP|ZIP ixrac et')+wide('restore','rotate-ccw',restoreLabel)+para('8 copias locales de listas, letras y favoritos. Para proteger también el audio, exporta un ZIP (hasta 250 MB).|8 local snapshots of playlists, lyrics and favorites. Export a ZIP to back up audio too (up to 250 MB).|Pleylist, sözlər və sevimlilərin 8 yerli nüsxəsi. Audionu saxlamaq üçün ZIP ixrac et (250 MB-a qədər).')+tracks.filter(x=>x.file).sort((a,b)=>b.file.size-a.file.size).map(x=>'<div class="row stat">'+info(x,'options:'+x.id)+'<small>'+(x.file.size/1e6).toFixed(1)+' MB</small></div>').join(''))
  navigator.storage?.estimate?.().then(r=>{if($('#quota')&&r.quota)$('#quota').textContent=t('Espacio disponible|Available storage|Boş yer')+' · '+((r.quota-r.usage)/1e9).toFixed(2)+' GB'}).catch(()=>{})
 }
-function storeList(){if(!snapshots)return pop(t(restoreLabel),para(bad));let q=snapshots.transaction('lists').objectStore('lists').getAllKeys();q.onsuccess=()=>pop(t(restoreLabel),q.result.reverse().map(k=>wide('confirmRestore:'+k,'history',new Date(k).toLocaleString(lang))).join(''))}
-function restoreLists(i){let q=snapshots.transaction('lists').objectStore('lists').get(i);q.onsuccess=()=>{if(!q.result)return;snapshot(JSON.stringify(state));let st=JSON.parse(q.result);state.pl=st.pl.map(p=>({...p,ids:p.ids.filter(track)}));state.likes=st.likes.filter(track);for(let x of tracks){let lyric=st.meta[x.id]?.lyric;if(lyric!=null){x.lyric=lyric;state.meta[x.id]={...state.meta[x.id],lyric}}}persist();modal.close();page='lists';render(true)}}
+function storeList(){if(Profiles.active)return pop(t(restoreLabel),Profiles.history.slice().reverse().map(x=>wide('confirmRestore:'+x.date,'history',new Date(x.date).toLocaleString(lang))).join(''));if(!snapshots)return pop(t(restoreLabel),para(bad));let q=snapshots.transaction('lists').objectStore('lists').getAllKeys();q.onsuccess=()=>pop(t(restoreLabel),q.result.reverse().map(k=>wide('confirmRestore:'+k,'history',new Date(k).toLocaleString(lang))).join(''))}
+function restoreLists(i){if(Profiles.active)return applyRestored(Profiles.history.find(x=>x.date===i)?.raw);let q=snapshots.transaction('lists').objectStore('lists').get(i);q.onsuccess=()=>applyRestored(q.result)}
+function applyRestored(raw){if(!raw)return;snapshot(JSON.stringify(state));let st=JSON.parse(raw);state.pl=st.pl.map(p=>({...p,ids:p.ids.filter(track)}));state.likes=st.likes.filter(track);for(let x of tracks){let lyric=st.meta[x.id]?.lyric;if(lyric!=null){x.lyric=lyric;state.meta[x.id]={...state.meta[x.id],lyric}}}persist();modal.close();page='lists';render(true)}
 function progress(n,total){let bar=$('#progress');if(!bar){bar=document.createElement('div');bar.id='progress';document.body.append(bar)}bar.innerHTML=t('Importando|Importing|İdxal edilir')+' '+(total?n+' / '+total:'…')+'<progress '+(total?'value="'+n+'" max="'+total+'"':'')+'></progress>'}
 function soundMenu(){
  pop(t(sound),check('level','audio-lines','Nivelar volumen|Normalize volume|Səs səviyyəsini bərabərləşdir')+check('visual','audio-waveform','Ondas en vivo|Live waveform|Canlı səs dalğaları')+section('Transición|Crossfade|Keçid')+chips([0,2,4,6,8].map(n=>tag('fade:'+n,n?n+' s':none,(opts.fade||0)==n)).join(''))+para('Estas opciones usan audio avanzado. Si el sonido se detiene al bloquear el iPhone, desactívalas y vuelve a abrir la app.|These options use advanced audio. If playback stops when locking the iPhone, turn them off and reopen the app.|Bu seçimlər əlavə audio emalı tələb edir. iPhone kilidləndikdə səs dayanarsa, onları söndür və tətbiqi yenidən aç.')+wide('settings','chevron-left',config))
@@ -153,7 +157,7 @@ function playerTools(){return btn('queue','list-music','','',queueLabel)+btn('ti
 function trackOptions(i){return btn('nextUp:'+i,'list-start','Reproducir después|Play next|Növbəti oxut','wide')+btn('enqueue:'+i,'list-end','Añadir a la cola|Add to queue|Növbəyə əlavə et','wide')+btn('lookup:'+i,'globe',autoLabel,'wide')}
 function extras(){
  let h=$('header h1')
- if(page=='home'&&h){let hr=new Date().getHours();h.textContent=t(hr<6||hr>=19?'Buenas noches, Sakina|Good evening, Sakina|Axşamın xeyir, Sakina':hr<12?'Buenos días, Sakina|Good morning, Sakina|Sabahın xeyir, Sakina':'Buenas tardes, Sakina|Good afternoon, Sakina|Günortan xeyir, Sakina')}
+ if(page=='home'&&h){let hr=new Date().getHours();h.textContent=t(hr<6||hr>=19?'Buenas noches, Sakina|Good evening, Sakina|Axşamın xeyir, Sakina':hr<12?'Buenos días, Sakina|Good morning, Sakina|Sabahın xeyir, Sakina':'Buenas tardes, Sakina|Good afternoon, Sakina|Günortan xeyir, Sakina');if(Profiles.active)h.textContent=h.textContent.replace(/Sakina$/,()=>Profiles.name)}
  if(groupsMode()&&page=='lib')$('.listtools')?.remove()
 }
 function enhance(){
@@ -271,4 +275,3 @@ function extraAction(k,v,i,p){
  return true
 }
 
-openLibrary()

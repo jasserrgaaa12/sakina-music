@@ -9,7 +9,7 @@ const catalog=(()=>{
  const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(id)
  const watch=id=>'https://www.youtube.com/watch?v='+id
  let current='',saved=[]
- try{saved=JSON.parse(localStorage.sakVideos||'[]').filter(x=>valid(x?.id)&&typeof x.name==='string')}catch{}
+ try{saved=JSON.parse(Profiles.memory.sakVideos||'[]').filter(x=>valid(x?.id)&&typeof x.name==='string')}catch{}
  function parse(value){
   try{
    let raw=value.trim(),u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw)
@@ -138,7 +138,7 @@ const catalog=(()=>{
   if($('#saveControl'))$('#saveControl').innerHTML=saved.some(x=>x.id===current)?icon('check'):btn('ytSave','plus',addLink,'soft')
   draw()
  }
- function storeLinks(list){try{localStorage.sakVideos=JSON.stringify(list);saved=list;refresh()}catch{toast(t(bad))}}
+ function storeLinks(list){try{Profiles.memory.sakVideos=JSON.stringify(list);saved=list;refresh()}catch{toast(t(bad))}}
  function resumeLocal(){if(current){leave();if($('#ytChoice')){$('#ytChoice').innerHTML=choice();draw()}}}
  function action(k,i){
   switch(k){

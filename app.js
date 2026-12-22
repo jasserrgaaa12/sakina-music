@@ -1,11 +1,11 @@
 let a=document.querySelector('audio');const $=q=>document.querySelector(q),modal=$('dialog'),full=$('article'),main=$('main'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-let lang=localStorage.lang||({'es':'es','en':'en','az':'az'}[navigator.language.slice(0,2)]||'en')
+let lang=Profiles.memory.lang||({'es':'es','en':'en','az':'az'}[navigator.language.slice(0,2)]||'en')
 const t=s=>s.split('|')[{es:0,en:1,az:2}[lang]]||s.split('|')[0]
 const home='Inicio|Home|Ana səhifə',search='Buscar|Search|Axtarış',lib='Biblioteca|Library|Kitabxana',lists='Mis playlists|My playlists|Pleylistlərim',fav='Favoritos|Favorites|Sevimlilər',add='Nueva playlist|New playlist|Yeni pleylist',imp='Importar música|Import music|Musiqi idxal et',config='Ajustes|Settings|Parametrlər',songs='Canciones|Songs|Mahnılar',play='Reproducir|Play|Oxut',pause='Pausar|Pause|Fasilə',lyrics='Letra|Lyrics|Mahnı sözləri',save='Guardar|Save|Yadda saxla',edit='Editar|Edit|Düzəliş et',del='Eliminar|Delete|Sil',close='Cerrar|Close|Bağla',more='Más|More|Daha çox',plus='Añadir a playlist|Add to playlist|Pleylistə əlavə et',now='Reproduciendo|Now playing|İndi səslənir',all='Ver todo|See all|Hamısı',empty='Aún no hay canciones|No songs yet|Hələ mahnı yoxdur',back='Volver|Back|Geri',bad='No se pudo leer o guardar el archivo.|Could not read or save the file.|Faylı oxumaq və ya saxlamaq mümkün olmadı.'
 const icon=n=>'<i data-lucide="'+n+'"></i>',btn=(action,n='',label='',cls='',alt='')=>'<button class="'+cls+'" data-do="'+action+'" aria-label="'+esc(t(alt||label||action))+'" title="'+esc(t(alt||label||action))+'">'+(n?icon(n):'')+esc(t(label))+'</button>'
 const logo='<div class="logo row"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span>Sakina Music</div>'
 let tracks=['Violet Moon','In Bloom','Ocean Air','After Midnight'].map((name,id)=>({id,name,artist:'Sakina Studio',url:id+'.mp3',art:id+'.jpg',duration:[63,50,79,56][id]}))
-let state=JSON.parse(localStorage.music||'null')||{likes:[],pl:[{name:'Golden Hour',ids:[1,2]},{name:'Slow Mornings',ids:[2,0,1]},{name:'Night Drive',ids:[3,0]}],meta:{},last:0}
+let state=JSON.parse(Profiles.memory.music||'null')||{likes:[],pl:[{name:'Golden Hour',ids:[1,2]},{name:'Slow Mornings',ids:[2,0,1]},{name:'Night Drive',ids:[3,0]}],meta:{},last:0}
 const persist=()=>remember(),track=id=>tracks.find(x=>x.id==id),ids=()=>tracks.map(x=>x.id)
 let cur=tracks[0],queue=ids(),page='home',hero=0,shuffle=false,repeat=0,showLyrics=false,db,toastTimer,query='',target,activeLine=-2
 function toast(msg){let o=$('output');o.textContent=msg;o.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>o.hidden=true,4000)}
@@ -31,7 +31,7 @@ function render(anim=false){
  $('aside').innerHTML=logo+menu+btn('stats','chart-no-axes-column',statsLabel)+btn('list:-1','heart',fav,page=='list:-1'?'on':'')+'<div class="between label">'+t(lists)+btn('new','plus','','',add)+'</div>'+state.pl.map((_,i)=>card(i,true)).join('')+'<div class=spacer></div>'+btn('settings','settings',config)
  let list=isPlaylist(),arr=collection(),title=list?(index()<0?t(fav):state.pl[index()].name):page=='home'?t('Hola, Sakina|Hello, Sakina|Salam, Sakina'):t(nav.find(v=>v[0]==page)[2])
  let html='<div class="phone between">'+logo+btn('settings','settings','','circle',config)+'</div><header>'+(list?btn('lists','chevron-left','','',back):'')+'<h1 class="grow cut">'+esc(title)+'</h1>'+btn('stats','chart-no-axes-column','','circle phone',statsLabel)+btn('import','cloud-upload',imp,'soft desk')+btn('import','cloud-upload','','soft phone',imp)+'</header>'
- if(page=='home')html+=banner()+'<div id="historyStrip">'+recentStrip()+'</div>';if(page=='lib')html+=tabs();if(list&&index()>=0)html+=listIntro(state.pl[index()])
+ if(page=='home')html+='<button class="accountOpen" data-do="profileMenu">'+icon(Profiles.active?'shield-check':'users-round')+'<span class="cut">'+(Profiles.active?esc(Profiles.name):t('Crear cuenta o iniciar sesión|Create account or sign in|Hesab yarat və ya daxil ol'))+'</span>'+icon('chevron-right')+'</button>'+banner()+'<div id="historyStrip">'+recentStrip()+'</div>';if(page=='lib')html+=tabs();if(list&&index()>=0)html+=listIntro(state.pl[index()])
  if(page=='home'||page=='lists')html+=section(page=='home'?lists:'',btn('new','plus',add,'accent'))+'<div class="grid '+(page=='home'?'scroll':'')+'">'+card(-1)+state.pl.map((_,i)=>card(i)).join('')+'</div>'
  if(page=='search')html+=catalog.box()
  if(page=='home')html+=section(songs,btn('lib','',all,'accent'))
@@ -70,10 +70,14 @@ document.onclick=e=>{
  if(['list','lib','home','search','lists'].includes(k)){if(page=='search')catalog.leave();if(k=='lib')resetLibrary();page=action;query='';render(true);$('#q')?.focus();return}
  if(catalog.action(k,i)||extraAction(k,v,i,p))return;switch(k){
  case 'close':modal.close();return
+ case 'profileMenu':return Profiles.detail()
+ case 'changeProfile':return Profiles.lock()
+ case 'forceLock':return Profiles.exit()
  case 'settings':return settings()
- case 'lang':localStorage.lang=lang=v;modal.close();break
+ case 'lang':Profiles.memory.lang=lang=v;modal.close();break
  case 'import':modal.close();$('#files').click();return
- case 'export':modal.close();return backup()
+ case 'export':if(Profiles.active)return pop(t('Exportar ZIP|Export ZIP|ZIP ixrac et'),para('La copia incluirá tus canciones y listas sin contraseña. Guárdala en una ubicación privada.|Your songs and playlists will be exported without password protection. Keep the ZIP private.|Mahnılar və pleylistlər şifrəsiz ixrac ediləcək. ZIP faylını məxfi saxla.')+btn('exportClear','download','Exportar|Export|İxrac et','primary'))
+ case 'exportClear':modal.close();return backup()
  case 'slide':hero=i;return player()
  case 'hero':if(cur!==featured()[hero])return start(featured()[hero].id,ids());case 'toggle':return a.paused?resume():a.pause()
  case 'song':return start(i,page=='lib'&&groupsMode()?ids():collection())
@@ -89,7 +93,7 @@ document.onclick=e=>{
  case 'options':target=track(i);return pop(target.name,catalog.credit(target.credit)+trackOptions(i)+btn('add:'+i,'list-plus',plus,'wide')+btn('edit:'+i,'pencil',edit,'wide')+btn('words:'+i,'mic-2',lyrics,'wide')+(isPlaylist()&&collection().includes(i)?btn('remove','x','Quitar de la lista|Remove from playlist|Pleylistdən çıxar','wide'):'')+(i>3?btn('erase','trash-2',del,'wide'):''))
  case 'remove':toggle(collection(),target.id);modal.close();break
  case 'erase':return pop(t(del)+'?', '<p>'+esc(target.name)+'</p>'+btn('eraseYes','trash-2',del,'primary'))
- case 'eraseYes':{let id=target.id;cancelPending();db.transaction('files','readwrite').objectStore('files').delete(id);tracks=tracks.filter(x=>x!==target);for(let arr of [state.likes,queue,...state.pl.map(p=>p.ids)])if(arr.includes(id))arr.splice(arr.indexOf(id),1);if(cur===target){a.pause();cur=track(0);a.src=cur.url;queue=ids();state.last=0;changed()}URL.revokeObjectURL(target.url);delete state.meta[id];modal.close();break}
+ case 'eraseYes':{let id=target.id;cancelPending();if(Profiles.active)Profiles.remove(id).catch(()=>toast(t(bad)));else db.transaction('files','readwrite').objectStore('files').delete(id);tracks=tracks.filter(x=>x!==target);for(let arr of [state.likes,queue,...state.pl.map(p=>p.ids)])if(arr.includes(id))arr.splice(arr.indexOf(id),1);if(cur===target){a.pause();cur=track(0);a.src=cur.url;queue=ids();state.last=0;changed()}URL.revokeObjectURL(target.url);delete state.meta[id];modal.close();break}
  case 'add':target=track(i);return choose()
  case 'put':toggle(state.pl[i].ids,target.id);render();return choose()
  case 'editlyrics':target=cur;case 'words':if(k=='words')target=track(i);return pop(t(lyrics),'<textarea id=words placeholder="LRC / TXT">'+esc(target.lyric)+'</textarea>'+btn('saveWords','check',save,'primary'))
@@ -107,7 +111,7 @@ document.onclick=e=>{
 }
 const stem=f=>f.split('/').pop().replace(/\.[^.]+$/,'').toLowerCase()
 function load(x){let art=x.picture?URL.createObjectURL(x.picture):x.id%4+'.jpg';tracks.unshift({...x,...state.meta[x.id],art,url:URL.createObjectURL(x.file)})}
-function write(x){return new Promise((resolve,reject)=>{let tx=db.transaction('files','readwrite');tx.objectStore('files').put(x);tx.oncomplete=resolve;tx.onabort=reject})}
+function write(x){if(Profiles.active)return Profiles.write(x);return new Promise((resolve,reject)=>{let tx=db.transaction('files','readwrite');tx.objectStore('files').put(x);tx.oncomplete=resolve;tx.onabort=reject})}
 async function addFile(file,id,signal){
  let tags=await new Promise(res=>{let timer=setTimeout(()=>res({}),3500);jsmediatags.read(file,{onSuccess:r=>{clearTimeout(timer);res(r.tags)},onError:()=>res({})})})
  let parts=file.name.replace(/\.[^.]+$/,'').split(' - '),picture=tags.picture
@@ -148,5 +152,5 @@ async function backup(){
 function boot(){tracks.forEach(x=>Object.assign(x,state.meta[x.id]));cur=track(state.last)||track(0);queue=ids();a.src=cur.url;initialize();render()}
 function openLibrary(){
 let req=indexedDB.open('sakina',1);req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'id'});req.onsuccess=()=>{db=req.result;let r=db.transaction('files').objectStore('files').getAll();r.onsuccess=()=>{r.result.forEach(load);boot()};r.onerror=boot};req.onerror=()=>{boot();toast(t(bad))}
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
+
 }
