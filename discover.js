@@ -7,12 +7,12 @@ const catalog=(()=>{
  }
  const promptText='Canción, artista, álbum o playlist|Song, artist, album or playlist|Mahnı, ifaçı, albom və ya pleylist'
  const clearText='Limpiar búsqueda|Clear search|Axtarışı təmizlə'
- const filters=['Todo|All|Hamısı',fav,'Importadas|Imported|İdxal edilmiş', 'Recientes|Recent|Son dinlənilənlər']
+ const filters=['Todo|All|Hamısı',fav,'Con álbum|With album|Albomlu', 'Recientes|Recent|Son dinlənilənlər']
  let filter=0
  const fold=v=>String(v||'').toLocaleLowerCase(lang).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
  function matches(value){const hay=fold(value);return fold(query).split(/\s+/).every(token=>hay.includes(token))}
  function results(){
-  let base=filter===1?state.likes:filter===2?tracks.filter(x=>x.file).map(x=>x.id):filter===3?ranked():ids()
+  let base=filter===1?state.likes:filter===2?tracks.filter(x=>x.album).map(x=>x.id):filter===3?ranked():ids()
   return base.filter(id=>{const x=track(id);return x&&matches([x.name,x.artist,x.album||''].join(' '))})
  }
  function box(){
@@ -23,7 +23,7 @@ const catalog=(()=>{
   const found=results()
   const playlists=filter===0&&query.trim()?state.pl.map((p,i)=>matches(p.name)?card(i):'').join(''):''
   const countText='<span class="total">'+found.length+'</span>'
-  const emptyText=query.trim()?'Sin resultados. Prueba con otro nombre.|No matches. Try another name.|Nəticə yoxdur. Başqa ad yoxla.':filter===1?'Toca el corazón de una canción para guardarla aquí.|Tap a heart to save a song here.|Mahnını saxlamaq üçün ürəyə toxun.':filter===3?'Aquí verás lo último que escuchaste.|Your recent plays will appear here.|Son dinlədiklərin burada görünəcək.':'Importa música desde tu dispositivo.|Import music from your device.|Cihazından musiqi idxal et.'
+  const emptyText=query.trim()?'Sin resultados. Prueba con otro nombre.|No matches. Try another name.|Nəticə yoxdur. Başqa ad yoxla.':filter===1?'Toca el corazón de una canción para guardarla aquí.|Tap a heart to save a song here.|Mahnını saxlamaq üçün ürəyə toxun.':filter===2?'Edita una canción para añadir su álbum.|Edit a song to add its album.|Albom əlavə etmək üçün mahnını redaktə et.':filter===3?'Aquí verás lo último que escuchaste.|Your recent plays will appear here.|Son dinlədiklərin burada görünəcək.':'Importa música desde tu dispositivo.|Import music from your device.|Cihazından musiqi idxal et.'
   return (playlists?section(lists)+'<div class="grid scroll">'+playlists+'</div>':'')+
     (found.length?section(songs,countText)+rows(found):playlists?'':'<div class="zero">'+icon('search')+para(emptyText)+btn('import','cloud-upload',imp,'soft')+'</div>')
  }
