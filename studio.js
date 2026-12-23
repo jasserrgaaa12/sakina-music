@@ -36,15 +36,28 @@ function ranked(days=0,sort=false){
  let counts=new Map();for(let [id,ts] of historyLog)if(track(id)&&(!days||ts>Date.now()-days*864e5))counts.set(id,(counts.get(id)||0)+1)
  return sort?[...counts.keys()].sort((x,y)=>counts.get(y)-counts.get(x)):[...counts.keys()]
 }
-function featured(){return tracks.slice(0,4)}
+function featured(){
+ const unique=new Set([...ranked(30,true).slice(0,1),...state.likes.slice(-1),...ids()])
+ const picks=[];for(let id of unique){const x=track(id);if(x)picks.push(x);if(picks.length===4)break}return picks
+}
 function featureArt(x){return x.id===0?'moon.jpg':x.art}
 function recentStrip(){let list=ranked().slice(0,6);return list.length?section(recent,btn('history','history',all,'accent'))+'<div class=recents>'+list.map(id=>info(track(id),'song:'+id)).join('')+'</div>':''}
 function resetLibrary(){mode=0;group=null}
 function groupsMode(){return (mode==1||mode==2)&&group===null}
 const groupOf=x=>(mode==1?x.artist:x.album)||(x.id<4?'Sakina Sessions':t('Sin álbum|Unknown album|Albomsuz'))
 function groups(){return [...new Set(tracks.map(groupOf))]}
-function libraryIds(){return mode==3?ranked():mode==4?ranked(0,true):group!==null?tracks.filter(x=>groupOf(x)==group).map(x=>x.id):ids()}
-function tabs(){return chips(modes.map((m,i)=>tag('mode:'+i,m,i==mode)).join(''))+(group!==null?'<div class="row group">'+btn('mode:'+mode,'chevron-left','', 'circle',back)+'<h2 class=cut>'+esc(group)+'</h2></div>':'')}
+function libraryIds(){
+ let arr=mode==3?ranked():mode==4?ranked(0,true):group!==null?tracks.filter(x=>groupOf(x)==group).map(x=>x.id):ids()
+ if(mode>=3||!opts.order)return arr
+ const by=opts.order==='artist'?'artist':'name',collator=new Intl.Collator(lang,{sensitivity:'base',numeric:true})
+ return arr.map(track).filter(Boolean).sort((a,b)=>collator.compare(a[by],b[by])||collator.compare(a.name,b.name)).map(x=>x.id)
+}
+function orderPicker(){
+ if(groupsMode()||mode>=3)return ''
+ return '<div class="orderPicker"><span>'+count(libraryIds().length)+'</span><select aria-label="'+t('Ordenar por|Sort by|Sırala')+'" id="sortTracks">'+[['', 'Más recientes|Newest first|Ən yenilər'],['name','Título A–Z|Title A–Z|Ad A–Z'],['artist','Artista A–Z|Artist A–Z|İfaçı A–Z']].map(([v,l])=>'<option value="'+v+'" '+(opts.order===v?'selected':'')+'>'+t(l)+'</option>').join('')+'</select></div>'
+}
+document.addEventListener('change',e=>{if(e.target.id==='sortTracks'){opts.order=e.target.value;applyOpts();render()}})
+function tabs(){return chips(modes.map((m,i)=>tag('mode:'+i,m,i==mode)).join(''))+(group!==null?'<div class="row group">'+btn('mode:'+mode,'chevron-left','', 'circle',back)+'<h2 class=cut>'+esc(group)+'</h2></div>':'')+orderPicker()}
 function groupsHTML(){return '<div class="grid groupgrid">'+groups().map((g,i)=>{let xs=tracks.filter(x=>groupOf(x)==g);return '<button class=card data-do="group:'+i+'">'+cover(xs[0])+'<b>'+esc(g)+'</b><small>'+count(xs.length)+'</small></button>'}).join('')+'</div>'}
 function stats(){
  let plays=historyLog.filter(([id,ts])=>track(id)&&ts>Date.now()-period*864e5),rank=ranked(period,true)
@@ -157,7 +170,7 @@ function playerTools(){return btn('queue','list-music','','',queueLabel)+btn('ti
 function trackOptions(i){return btn('nextUp:'+i,'list-start','Reproducir después|Play next|Növbəti oxut','wide')+btn('enqueue:'+i,'list-end','Añadir a la cola|Add to queue|Növbəyə əlavə et','wide')+btn('lookup:'+i,'globe',autoLabel,'wide')}
 function extras(){
  let h=$('header h1')
- if(page=='home'&&h){let hr=new Date().getHours();h.textContent=t(hr<6||hr>=19?'Buenas noches, Sakina|Good evening, Sakina|Axşamın xeyir, Sakina':hr<12?'Buenos días, Sakina|Good morning, Sakina|Sabahın xeyir, Sakina':'Buenas tardes, Sakina|Good afternoon, Sakina|Günortan xeyir, Sakina');if(Profiles.active)h.textContent=h.textContent.replace(/Sakina$/,()=>Profiles.name)}
+ if(page=='home'&&h){let hr=new Date().getHours();h.textContent=t(hr<6||hr>=19?'Buenas noches, Sakina|Good evening, Sakina|Axşamın xeyir, Sakina':hr<12?'Buenos días, Sakina|Good morning, Sakina|Sabahın xeyir, Sakina':'Buenas tardes, Sakina|Good afternoon, Sakina|Günortan xeyir, Sakina');h.textContent=Profiles.active?h.textContent.replace(/Sakina$/,()=>Profiles.name):h.textContent.replace(/, Sakina$/,'')}
  if(groupsMode()&&page=='lib')$('.listtools')?.remove()
 }
 function enhance(){

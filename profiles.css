@@ -2,3 +2,21 @@
 .accountPanel{width:min(100%,420px);margin:auto;background:#171522eb;border:1px solid #ffffff18;backdrop-filter:blur(28px);padding:24px;border-radius:26px}
 .accountPanel h1{font-size:26px;letter-spacing:-.8px;margin:22px 0 6px}.accountPanel .logo{font-size:19px}.accountPanel label{display:block;font-weight:700;font-size:14px;margin-top:14px}.accountPanel input:not([type=range]),.accountPanel select{background:#ffffff0b;border:1px solid #ffffff24;width:100%;font-size:16px;font-weight:500;padding:11px 13px;border-radius:12px;margin:6px 0 0;color:#fff}.accountPanel select option{background:#191722}.accountPanel #gateLang{width:65px;font-size:14px;padding:8px;margin:0}.accountPanel small,.accountPanel .fine{white-space:normal;font-size:13px;color:#bbb7cb;line-height:1.48;margin:8px 0 0}.accountPanel p{color:#cbc8d7;margin:0;font-size:14px}.accountPanel button{width:100%;margin:8px 0;min-height:43px}.accountPanel .primary{color:#181326;background:#cbb9ff}#gateStatus{margin:14px 0 8px;color:#ffcfad;font-size:14px}.accountPanel button:disabled{opacity:.5}.profileLine{display:flex;align-items:center;gap:13px;margin-bottom:17px;background:var(--wash);padding:12px;border-radius:15px}.profileLine .grow small{white-space:normal}.profileLine>svg{color:var(--l)}.profileLine .circle{padding:8px}.accountOpen{margin:0 0 18px;color:var(--l);padding:9px 14px;background:var(--wash);border-radius:24px}.accountOpen svg{width:18px}.accountOpen .cut{max-width:60vw}
 @media(max-width:420px){.accountPanel{padding:18px}.accountPanel h1{font-size:24px}.accountPanel .logo{font-size:18px}.accountPanel .mark{transform:scale(.8)}}
+.passWrap{position:relative}
+.passWrap #gatePass{padding-right:88px}
+.passWrap #reveal{position:absolute;right:3px;bottom:2px;margin:0;width:auto;padding:9px;color:#cbb9ff;font-size:13px}
+.identity,.monogram{display:flex;align-items:center}
+.identity{gap:13px;padding:16px;background:var(--wash);border:1px solid var(--border);border-radius:18px;margin-bottom:8px}
+.monogram{flex:none;justify-content:center;width:48px;height:48px;border-radius:50%;color:#1b1232;background:linear-gradient(135deg,#e7e2ff,#a992ff);font-weight:800;letter-spacing:-.5px}
+.identity small{margin-top:5px}
+#identityForm label{font-size:14px;font-weight:700}
+#identityForm input{font-size:16px}
+#identityForm small{white-space:normal;line-height:1.55}
+#identityForm .primary,dialog [data-do=changeProfile]{width:100%;min-height:45px;background:var(--l);color:var(--bg)}
+#identityError{margin-bottom:12px}
+header .accountOpen{margin:0;min-height:44px;padding:6px 12px 6px 7px}
+.accountOpen .monogram{width:30px;height:30px;font-size:12px}
+.phone .accountOpen{margin:0 0 0 auto;padding:5px;min-width:40px;height:40px}
+.phone .accountOpen .cut,.phone .accountOpen svg:last-child{display:none}
+@media(max-width:800px){header .accountOpen{display:none}main>.phone.between{gap:7px}header{gap:7px}header h1{font-size:clamp(20px,5.5vw,27px);letter-spacing:-.8px}.accountPanel .soft{margin:4px 0}}
+@media(min-width:801px) and (max-width:1000px){header .accountOpen .cut,header .accountOpen svg:last-child{display:none}header .accountOpen{padding:6px}}

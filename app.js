@@ -18,9 +18,17 @@ function info(x,action){return '<button data-do="'+action+'" class="row grow">'+
 function rows(arr){return arr.map(track).filter(Boolean).map(x=>'<div class="track">'+info(x,'song:'+x.id)+liked(x.id)+'<time>'+(x.duration?time(x.duration):'')+'</time>'+btn('options:'+x.id,'ellipsis','','',more)+'</div>').join('')||'<p class=empty>'+t(empty)+'</p>'}
 function section(title,action=''){return '<div class="section between"><h2>'+t(title)+'</h2>'+action+'</div>'}
 const isPlaylist=()=>/^list:(?:-1|[0-9]+)$/.test(page)
-function collection(){if(page=='lib')return libraryIds();return isPlaylist()?(index()<0?state.likes:state.pl[index()].ids):page=='search'?ids().filter(id=>{let x=track(id);return (x.name+' '+x.artist).toLocaleLowerCase(lang).includes(query.toLocaleLowerCase(lang))}):ids()}
+function collection(){if(page=='lib')return libraryIds();return isPlaylist()?(index()<0?state.likes:state.pl[index()].ids):page=='search'?catalog.results():ids()}
 const index=()=>+page.split(':')[1]
-function banner(){let x=featured()[hero]||featured()[0],playing=x===cur&&!a.paused;return '<div class="hero" style="--art:url('+featureArt(x)+')"><div class="label row">'+icon('sparkles')+t('Para ti|Made for you|Sənin üçün')+'</div><h3>'+esc(x.name)+'</h3><p>'+esc(x.artist)+' · '+(x.duration?time(x.duration):t(songs))+'</p><div class=row>'+btn('hero',playing?'pause':'play',playing?pause:play,'primary fill')+liked(x.id).replace('heart ','circle heart ')+'</div><div class=dots>'+[0,1,2,3].map(i=>'<button data-do="slide:'+i+'" aria-label="'+esc(featured()[i].name)+'" class="'+(hero===i?'on':'')+'"><i></i></button>').join('')+'</div></div>'}
+function accountButton(){
+ let label=Profiles.active?t('Mi perfil|My profile|Profilim'):t('Crear cuenta o iniciar sesión|Create account or sign in|Hesab yarat və ya daxil ol')
+ return '<button class="accountOpen" aria-label="'+label+'" data-do="profileMenu">'+(Profiles.active?'<span class="monogram">'+Profiles.initials()+'</span>':icon('users-round'))+'<span class="cut">'+label+'</span>'+icon('chevron-right')+'</button>'
+}
+function quickShelf(){
+ let items=[['list:-1','heart',fav,state.likes.length],['jumpMode:1','users-round',artists,new Set(tracks.map(x=>x.artist)).size],['jumpMode:4','chart-no-axes-column',topLabel,ranked().length]]
+ return '<div class="quickShelf">'+items.map(([cmd,symbol,title,n])=>'<button data-do="'+cmd+'">'+icon(symbol)+'<span class="grow"><b>'+t(title)+'</b><small>'+n+'</small></span></button>').join('')+'</div>'
+}
+function banner(){let picks=featured(),x=picks[hero]||picks[0],playing=x===cur&&!a.paused;return '<div class="hero" style="--art:url('+featureArt(x)+')"><div class="label row">'+icon('sparkles')+t('Para ti|Made for you|Sənin üçün')+'</div><h3>'+esc(x.name)+'</h3><p>'+esc(x.artist)+' · '+(x.duration?time(x.duration):t(songs))+'</p><div class=row>'+btn('hero',playing?'pause':'play',playing?pause:play,'primary fill')+liked(x.id).replace('heart ','circle heart ')+'</div><div class=dots>'+[0,1,2,3].map(i=>'<button data-do="slide:'+i+'" aria-label="'+esc(picks[i].name)+'" class="'+(hero===i?'on':'')+'"><i></i></button>').join('')+'</div></div>'}
 function render(anim=false){
  if(page!=='search'&&$('#onlineSearch'))catalog.leave()
  if(isPlaylist()&&index()>=0&&!state.pl[index()])page='lists'
@@ -30,15 +38,15 @@ function render(anim=false){
  $('nav').innerHTML=menu
  $('aside').innerHTML=logo+menu+btn('stats','chart-no-axes-column',statsLabel)+btn('list:-1','heart',fav,page=='list:-1'?'on':'')+'<div class="between label">'+t(lists)+btn('new','plus','','',add)+'</div>'+state.pl.map((_,i)=>card(i,true)).join('')+'<div class=spacer></div>'+btn('settings','settings',config)
  let list=isPlaylist(),arr=collection(),title=list?(index()<0?t(fav):state.pl[index()].name):page=='home'?t('Hola, Sakina|Hello, Sakina|Salam, Sakina'):t(nav.find(v=>v[0]==page)[2])
- let html='<div class="phone between">'+logo+btn('settings','settings','','circle',config)+'</div><header>'+(list?btn('lists','chevron-left','','',back):'')+'<h1 class="grow cut">'+esc(title)+'</h1>'+btn('stats','chart-no-axes-column','','circle phone',statsLabel)+btn('import','cloud-upload',imp,'soft desk')+btn('import','cloud-upload','','soft phone',imp)+'</header>'
- if(page=='home')html+='<button class="accountOpen" data-do="profileMenu">'+icon(Profiles.active?'shield-check':'users-round')+'<span class="cut">'+(Profiles.active?esc(Profiles.name):t('Crear cuenta o iniciar sesión|Create account or sign in|Hesab yarat və ya daxil ol'))+'</span>'+icon('chevron-right')+'</button>'+banner()+'<div id="historyStrip">'+recentStrip()+'</div>';if(page=='lib')html+=tabs();if(list&&index()>=0)html+=listIntro(state.pl[index()])
+ let html='<div class="phone between">'+logo+(Profiles.active?accountButton():'')+btn('settings','settings','','circle',config)+'</div><header>'+(list?btn('lists','chevron-left','','',back):'')+'<h1 class="grow cut">'+esc(title)+'</h1>'+(Profiles.active?accountButton():'')+btn('stats','chart-no-axes-column','','circle phone',statsLabel)+btn('import','cloud-upload',imp,'soft desk')+btn('import','cloud-upload','','soft phone',imp)+'</header>'
+ if(page=='home')html+=(Profiles.active?'':accountButton())+banner()+quickShelf()+'<div id="historyStrip">'+recentStrip()+'</div>';if(page=='lib')html+=tabs();if(list&&index()>=0)html+=listIntro(state.pl[index()])
  if(page=='home'||page=='lists')html+=section(page=='home'?lists:'',btn('new','plus',add,'accent'))+'<div class="grid '+(page=='home'?'scroll':'')+'">'+card(-1)+state.pl.map((_,i)=>card(i)).join('')+'</div>'
  if(page=='search')html+=catalog.box()
  if(page=='home')html+=section(songs,btn('lib','',all,'accent'))
  if(list||page=='lib')html+='<div class="row listtools">'+(arr.length?btn('all','play',play,'primary fill'):'')+(list&&index()>=0?btn('pick','plus','','circle',songs)+btn('rename','pencil','','circle',edit)+btn('delete','trash-2','','circle',del):'')+'</div>'
  if(page=='search')html+='<div id=results>'+catalog.html()+'</div>';else if(page=='lib'&&groupsMode())html+=groupsHTML();else if(page!='lists')html+='<div id=results>'+rows(page=='home'?arr.slice(0,5):arr)+'</div>'
  main.innerHTML=html;if(anim){main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');scrollTo(0,0)}
- player();extras();if(page==='search')catalog.status()
+ player();extras()
 }
 function controls(big){return '<div class=ctrl>'+btn('shuffle','shuffle','',(big?'':'desk ')+(shuffle?'on':''),'Aleatorio|Shuffle|Qarışıq')+btn('prev','skip-back','','fill '+(big?'':'desk'),back)+btn('toggle',a.paused?'play':'pause','','fill primary',a.paused?play:pause)+btn('next','skip-forward','','fill','Siguiente|Next|Növbəti')+btn('repeat',repeat==2?'repeat-1':'repeat','',(big?'':'desk ')+(repeat?'on':''),'Repetir|Repeat|Təkrar')+'</div>'}
 const timeline=()=>'<div class=timeline><time></time><input aria-label="'+t('Posición|Position|Mövqe')+'" type=range class=seek min=0 max=1000 value=0><time>'+time(a.duration||cur.duration)+'</time></div>'
@@ -56,7 +64,7 @@ function player(){
 function tick(){monitor();let f=a.currentTime/(a.duration||cur.duration||1);$('footer').style.setProperty('--progress',100*f+'%');document.querySelectorAll('.seek').forEach(e=>{e.value=f*1000;e.previousSibling.textContent=time(a.currentTime);e.nextSibling.textContent=time(a.duration||cur.duration)})
  if(!full.hidden&&showLyrics){let idx=lines().findLastIndex(([sec])=>sec!==null&&sec<=a.currentTime);if(idx!==activeLine){activeLine=idx;document.querySelectorAll('.lines button').forEach((e,i)=>{e.classList.toggle('on',i==idx);if(i==idx)$('.lines').scrollTo({top:e.offsetTop-$('.lines').offsetTop-$('.lines').clientHeight*.36,behavior:'smooth'})})}}}
 function start(id,arr){cancelFade();if(arr)queue=[...arr];cur=track(id);state.last=id;persist();a.src=cur.url;changed();resume();render();}
-function resume(){catalog.resumeLocal();unlock();a.play().catch(e=>{if(e.name!='AbortError')toast(t(bad))})}
+function resume(){unlock();a.play().catch(e=>{if(e.name!='AbortError')toast(t(bad))})}
 function step(d,end=false){let i=queue.indexOf(cur.id)+d;if(end&&repeat==2)i--;else if(shuffle&&queue.length>1)i=(queue.indexOf(cur.id)+1+Math.floor(Math.random()*(queue.length-1)))%queue.length;else if(end&&i>=queue.length&&!repeat)return player();start(queue[(i+queue.length)%queue.length])}
 function wire(){a.onended=()=>step(1,true);a.ontimeupdate=tick;a.onloadedmetadata=()=>{cur.duration=a.duration;tick()};a.onplay=()=>{logPlay();player();syncRecent()};a.onpause=()=>{cancelFade();player()}}wire()
 if(navigator.mediaSession)for(let [k,d] of [['nexttrack',1],['previoustrack',-1]])try{navigator.mediaSession.setActionHandler(k,()=>step(d))}catch{}
@@ -70,6 +78,8 @@ document.onclick=e=>{
  if(['list','lib','home','search','lists'].includes(k)){if(page=='search')catalog.leave();if(k=='lib')resetLibrary();page=action;query='';render(true);$('#q')?.focus();return}
  if(catalog.action(k,i)||extraAction(k,v,i,p))return;switch(k){
  case 'close':modal.close();return
+ case 'editProfile':return Profiles.editProfile()
+ case 'jumpMode':mode=i;group=null;page='lib';query='';render(true);return
  case 'profileMenu':return Profiles.detail()
  case 'changeProfile':return Profiles.lock()
  case 'forceLock':return Profiles.exit()

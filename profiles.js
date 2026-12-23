@@ -129,20 +129,47 @@ const Profiles=(()=>{
    panel.querySelector('button').onclick=()=>location.reload()
   }
  }
- function gate(accounts,createMode){
+ const emailLabel='Correo electrónico|Email address|E-poçt ünvanı'
+ const localNote='El correo sirve para entrar en este dispositivo con tu contraseña. No se verifica ni permite recuperar la cuenta.|Use your email and password on this device. Email is not verified and cannot reset your password.|Bu cihazda e-poçt və şifrə ilə daxil ol. E-poçt təsdiqlənmir və şifrəni bərpa etmir.'
+ const emailMode='Entrar con correo|Sign in with email|E-poçtla daxil ol'
+ const byName='Entrar con perfil|Use profile name|Profil adı ilə daxil ol'
+ const identity='Editar perfil y correo|Edit profile and email|Profili və e-poçtu dəyiş'
+ const shownName=()=>values.nickname||profile?.name||''
+ const initials=()=>clean(shownName().split(/\s+/).slice(0,2).map(n=>Array.from(n)[0]).join('').toUpperCase())
+ async function unlockEmail(accounts,email,password){
+  let match
+  for(const acc of accounts){
+   let candidate
+   try{candidate=await unlock(acc.id,password)}catch{continue}
+   if(candidate.initial.email===email.trim().toLowerCase()){
+    if(match)throw Error('ambiguous')
+    match=candidate
+   }
+  }
+  if(!match)throw Error('invalid')
+  return match
+ }
+ function gate(accounts,createMode,byEmail=false){
   panel.hidden=false
   const options=accounts.map(x=>'<option value="'+clean(x.id)+'">'+clean(x.name)+'</option>').join('')
   const user='Nombre de perfil|Profile name|Profil adı',repeat='Repite la contraseña|Confirm password|Şifrəni təkrarla'
   const field=(id,label,kind,attrs)=>'<label>'+tr(label)+'<input id="'+id+'" type="'+kind+'" required '+attrs+'></label>'
   panel.innerHTML='<div class="accountPanel"><div class="between"><div class="row logo"><span class=mark><i></i><i></i><i></i><i></i><i></i></span>Sakina Music</div><select id="gateLang" aria-label="Idioma / Language / Dil">'+languages.map(c=>'<option '+(locale===c?'selected':'')+' value="'+c+'">'+c.toUpperCase()+'</option>').join('')+'</select></div>'+
-   '<h1>'+tr(createMode?createText:enterText)+'</h1><p>'+tr(createMode?'Tu música, tus listas y tu historial se cifran aquí. El nombre del perfil será visible en este dispositivo.|Music, playlists and history are encrypted here. Your profile name is visible on this device.|Musiqi, pleylistlər və tarixçə burada şifrələnir. Profil adı bu cihazda görünəcək.':'Abre tu biblioteca privada en este dispositivo.|Open your private library on this device.|Bu cihazda şəxsi kitabxananı aç.')+'</p>'+
-   '<form id="gateForm">'+(createMode?field('gateName',user,'text','maxlength="32" autocomplete="username"'):('<label>'+tr(user)+'<select id="gateName">'+options+'</select></label>'))+
-   field('gatePass',passText,'password','maxlength="256" autocomplete="'+(createMode?'new-password':'current-password')+'"')+
+   '<h1>'+tr(createMode?createText:byEmail?emailMode:enterText)+'</h1><p>'+tr(createMode?'Tu música, tus listas y tu historial se cifran aquí. El nombre del perfil será visible en este dispositivo.|Music, playlists and history are encrypted here. Your profile name is visible on this device.|Musiqi, pleylistlər və tarixçə burada şifrələnir. Profil adı bu cihazda görünəcək.':'Abre tu biblioteca privada en este dispositivo.|Open your private library on this device.|Bu cihazda şəxsi kitabxananı aç.')+'</p>'+
+   '<form id="gateForm">'+(createMode?field('gateName',user,'text','maxlength="32" autocomplete="username"'):byEmail?field('gateName',emailLabel,'email','maxlength=254 autocomplete=username autocapitalize=none spellcheck=false'):('<label>'+tr(user)+'<select id="gateName">'+options+'</select></label>'))+
+   '<div class=passWrap>'+field('gatePass',passText,'password','maxlength="256" autocomplete="'+(createMode?'new-password':'current-password')+'"')+'<button id="reveal" type="button">'+tr('Mostrar|Show|Göstər')+'</button></div>'+
    (createMode?'<small>'+tr('Usa al menos 10 caracteres y una contraseña exclusiva para esta app.|Use at least 10 characters and a password unique to this app.|Ən azı 10 simvoldan ibarət, yalnız bu tətbiq üçün şifrə seç.')+'</small>'+field('gateRepeat',repeat,'password','maxlength="256" autocomplete="new-password"'):'')+
    '<div id="gateStatus" role="status"></div><button class="primary" type="submit">'+tr(createMode?createText:enterText)+'</button></form>'+
    (accounts.length?'<button class="accent" id="gateMode">'+tr(createMode?enterText:createText)+'</button>':'')+
+   (!createMode?'<button id="emailMode" class="soft">'+tr(byEmail?byName:emailMode)+'</button>':'')+
    '<button id="guest" class="soft">'+tr(guestText)+'</button><p class="fine">'+tr(createMode?warning:'La biblioteca anterior sigue en Invitado, sin contraseña.|The previous library is still accessible in Guest without a password.|Əvvəlki kitabxana Qonaq rejimində şifrəsiz açılır.')+'</p></div>'
-  el('gateLang').onchange=e=>{locale=e.target.value;gate(accounts,createMode)}
+  el('reveal').onclick=()=>{
+   const show=el('gatePass').type==='password'
+   for(const id of ['gatePass','gateRepeat'])if(el(id))el(id).type=show?'text':'password'
+   el('reveal').textContent=tr(show?'Ocultar|Hide|Gizlət':'Mostrar|Show|Göstər')
+  }
+  el('gateLang').onchange=e=>{locale=e.target.value;gate(accounts,createMode,byEmail)}
+  if(el('emailMode'))el('emailMode').onclick=()=>gate(accounts,false,!byEmail)
   if(el('gateMode'))el('gateMode').onclick=()=>gate(accounts,!createMode)
   el('guest').onclick=()=>{if(!busy){localStorage.lang=locale;launch(null)}}
   el('gateForm').onsubmit=async e=>{
@@ -155,8 +182,8 @@ const Profiles=(()=>{
    busy=true;error('Abriendo…|Opening…|Açılır…')
    const disable=b=>panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=b)
    disable(true)
-   try{await launch(createMode?await create(name,password):await unlock(name,password))}
-   catch(e){error(e.name==='ConstraintError'?'Ese perfil ya existe.|That name is in use.|Bu profil artıq mövcuddur.':createMode?failed:invalid);el('gatePass').value='';if(el('gateRepeat'))el('gateRepeat').value='';disable(false)}
+   try{await launch(createMode?await create(name,password):byEmail?await unlockEmail(accounts,name,password):await unlock(name,password))}
+   catch(e){error(e.name==='ConstraintError'?'Ese perfil ya existe.|That name is in use.|Bu profil artıq mövcuddur.':createMode?failed:byEmail?'Revisa el correo y la contraseña o entra con tu perfil.|Check your email and password or use your profile name.|E-poçtu və şifrəni yoxla və ya profil adı ilə daxil ol.':invalid);el('gatePass').value='';if(el('gateRepeat'))el('gateRepeat').value='';disable(false)}
    finally{busy=false}
   }
  }
@@ -174,10 +201,27 @@ const Profiles=(()=>{
   }
  }
  function menu(){
-  return '<div class="profileLine">'+icon(profile?'shield-check':'users-round')+'<span class=grow><b>'+clean(profile?profile.name:t(guestName))+'</b><small>'+t(profile?'Biblioteca privada local|Local private library|Yerli şəxsi kitabxana':'Biblioteca sin contraseña|Library without password|Şifrəsiz kitabxana')+'</small></span>'+btn('profileMenu','chevron-right','','circle',accountText)+'</div>'
+  return '<div class="profileLine">'+icon(profile?'shield-check':'users-round')+'<span class=grow><b>'+clean(profile?shownName():t(guestName))+'</b><small>'+t(profile?'Biblioteca privada local|Local private library|Yerli şəxsi kitabxana':'Biblioteca sin contraseña|Library without password|Şifrəsiz kitabxana')+'</small></span>'+btn('profileMenu','chevron-right','','circle',accountText)+'</div>'
+ }
+ function editProfile(){
+  if(!profile)return
+  pop(t(identity),'<form id="identityForm"><label>'+t('Nombre visible|Display name|Görünən ad')+'<input id="nickname" maxlength="32" required autocomplete="nickname" value="'+clean(shownName())+'"></label><label>'+t(emailLabel)+'<input type="email" id="localEmail" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="nombre@ejemplo.com" value="'+clean(values.email||'')+'"></label><small>'+t(localNote)+'</small><p>'+t('Tu perfil de acceso sigue siendo|Your sign-in profile remains|Giriş profilin')+' <strong>'+clean(profile.name)+'</strong></p><div id="identityError" role="status"></div><button type="submit" class="primary">'+t('Guardar cambios|Save changes|Yadda saxla')+'</button></form>')
+  const form=el('identityForm')
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const nick=el('nickname').value.trim(),email=el('localEmail').value.trim().toLowerCase()
+   if(!nick){el('nickname').value='';el('nickname').reportValidity();return}
+   const submit=form.querySelector('button'),error=el('identityError')
+   if(submit.disabled)return
+   submit.disabled=true
+   const before=[values.nickname,values.email]
+   values.nickname=nick;values.email=email;save();await pending
+   if(fault){[values.nickname,values.email]=before;submit.disabled=false;error.textContent=t(failed);return}
+   if(form.isConnected&&modal.open){render();detail();toast(t('Perfil actualizado|Profile updated|Profil yeniləndi'))}
+  }
  }
  function detail(){
-  pop(t(accountText),'<h3>'+clean(profile?profile.name:t(guestName))+'</h3>'+para(profile?warning:'La biblioteca de invitado sigue accesible sin contraseña. Las cuentas privadas empiezan con una biblioteca separada. Puedes importar un ZIP en la cuenta nueva.|Guest music remains accessible without a password. Private accounts start with a separate library. You can import a ZIP in your new account.|Qonaq kitabxanası şifrəsiz açılır. Şəxsi hesabların ayrıca kitabxanası var. Yeni hesaba ZIP idxal edə bilərsən.')+btn('changeProfile','shield-check',profile?lockText:'Crear cuenta o iniciar sesión|Create account or sign in|Hesab yarat və ya daxil ol','primary')+para('Los ZIP exportados no se cifran. Guárdalos en un lugar privado.|Exported ZIP files are unencrypted. Keep them private.|İxrac edilən ZIP faylları şifrələnmir. Onları məxfi saxla.')+wide('storage','hard-drive',storageLabel))
+  pop(t(accountText),(profile?'<div class="identity"><span class="monogram">'+initials()+'</span><div class="grow"><b class="cut">'+clean(shownName())+'</b><small class="cut">'+clean(values.email||t('Perfil local|Local profile|Yerli profil'))+'</small></div></div>'+wide('editProfile','pencil',identity):'<h3>'+t(guestName)+'</h3>')+para(profile?warning:'La biblioteca de invitado sigue accesible sin contraseña. Las cuentas privadas empiezan con una biblioteca separada. Puedes importar un ZIP en la cuenta nueva.|Guest music remains accessible without a password. Private accounts start with a separate library. You can import a ZIP in your new account.|Qonaq kitabxanası şifrəsiz açılır. Şəxsi hesabların ayrıca kitabxanası var. Yeni hesaba ZIP idxal edə bilərsən.')+btn('changeProfile','shield-check',profile?lockText:'Crear cuenta o iniciar sesión|Create account or sign in|Hesab yarat və ya daxil ol','primary')+para('Los ZIP exportados no se cifran. Guárdalos en un lugar privado.|Exported ZIP files are unencrypted. Keep them private.|İxrac edilən ZIP faylları şifrələnmir. Onları məxfi saxla.')+wide('storage','hard-drive',storageLabel))
  }
  async function lock(){
   if(busy||started===false)return
@@ -193,5 +237,5 @@ const Profiles=(()=>{
  function exit(){sessionStorage.sakChoose='1';if(navigator.mediaSession)navigator.mediaSession.metadata=null;document.body.style.visibility='hidden';location.reload()}
  window.addEventListener('pageshow',e=>{if(profile&&e.persisted)exit()})
  entry()
- return {memory,menu,detail,lock,exit,snapshot,get history(){return values[snapshotsKey]||[]},get active(){return !!profile},get name(){return profile?.name},write:item=>trackTask(storeAudio(item)),remove:id=>trackTask(use('audio','readwrite',s=>s.delete(profile.id+'/'+id)))}
+ return {memory,menu,detail,editProfile,initials,lock,exit,snapshot,get history(){return values[snapshotsKey]||[]},get active(){return !!profile},get name(){return shownName()},write:item=>trackTask(storeAudio(item)),remove:id=>trackTask(use('audio','readwrite',s=>s.delete(profile.id+'/'+id)))}
 })()
