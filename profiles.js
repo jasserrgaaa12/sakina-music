@@ -44,6 +44,17 @@ const Profiles=(()=>{
   return crypto.subtle.decrypt({name:'AES-GCM',iv:box.iv,additionalData:enc.encode(context)},k,box.data)
  }
  const encode=o=>enc.encode(JSON.stringify(o)),decode=b=>JSON.parse(dec.decode(b))
+ // Keep one non-extractable CryptoKey in IndexedDB, separate from the encrypted library.
+ const sessionId='active-session'
+ const forget=()=>use('state','readwrite',s=>s.delete(sessionId))
+ async function resume(accounts){
+  const saved=await get('state',sessionId)
+  if(!saved)return null
+  const account=accounts.find(a=>a.id===saved.id)
+  if(!account||saved.k?.extractable!==false)return null
+  const initial=decode(await open(saved.k,account.id,await get('state',account.id)))
+  return {account,k:saved.k,initial}
+ }
  async function create(name,password){
   const id=crypto.randomUUID(),salt=random(16),k=await derive(password,salt)
   const account={name,id,salt,handle:name.normalize('NFKC').toLowerCase()}
@@ -95,7 +106,7 @@ const Profiles=(()=>{
   for(let j=0;j<ids.length;j++){
    const id=ids[j],box=await get('audio',id)
    if(!box)continue
-   el('gateStatus').textContent=(j+1)+' / '+ids.length
+   if(el('gateStatus'))el('gateStatus').textContent=(j+1)+' / '+ids.length
    const {filename,type,modified,art,...data}=decode(await open(key,id+'/info',box.info))
    const bytes=[]
    for(let n=0;n<box.parts.length;n++)bytes.push(await open(key,id+'/'+n,box.parts[n]))
@@ -159,6 +170,7 @@ const Profiles=(()=>{
    '<form id="gateForm">'+(createMode?field('gateName',user,'text','maxlength="32" autocomplete="username"'):byEmail?field('gateName',emailLabel,'email','maxlength=254 autocomplete=username autocapitalize=none spellcheck=false'):('<label>'+tr(user)+'<select id="gateName">'+options+'</select></label>'))+
    '<div class=passWrap>'+field('gatePass',passText,'password','maxlength="256" autocomplete="'+(createMode?'new-password':'current-password')+'"')+'<button id="reveal" type="button">'+tr('Mostrar|Show|Göstər')+'</button></div>'+
    (createMode?'<small>'+tr('Usa al menos 10 caracteres y una contraseña exclusiva para esta app.|Use at least 10 characters and a password unique to this app.|Ən azı 10 simvoldan ibarət, yalnız bu tətbiq üçün şifrə seç.')+'</small>'+field('gateRepeat',repeat,'password','maxlength="256" autocomplete="new-password"'):'')+
+   '<label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="remember" checked style="width:20px;height:20px;margin:0;accent-color:#ab8aff">'+tr('Mantener sesión iniciada|Stay signed in|Hesab açıq qalsın')+'</label><small>'+tr('Quien use este dispositivo podrá abrir tu música hasta que bloquees la cuenta.|Anyone using this device can open your music until you lock the account.|Hesabı kilidləyənədək bu cihazdan istifadə edən hər kəs musiqini aça biləcək.')+'</small>'+
    '<div id="gateStatus" role="status"></div><button class="primary" type="submit">'+tr(createMode?createText:enterText)+'</button></form>'+
    (accounts.length?'<button class="accent" id="gateMode">'+tr(createMode?enterText:createText)+'</button>':'')+
    (!createMode?'<button id="emailMode" class="soft">'+tr(byEmail?byName:emailMode)+'</button>':'')+
@@ -182,7 +194,17 @@ const Profiles=(()=>{
    busy=true;error('Abriendo…|Opening…|Açılır…')
    const disable=b=>panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=b)
    disable(true)
-   try{await launch(createMode?await create(name,password):byEmail?await unlockEmail(accounts,name,password):await unlock(name,password))}
+   try{
+    const session=createMode?await create(name,password):byEmail?await unlockEmail(accounts,name,password):await unlock(name,password)
+    await forget()
+    let remembered=true
+    if(el('remember').checked){
+     try{await put('state',sessionId,{id:session.account.id,k:session.k})}
+     catch{remembered=false}
+    }
+    await launch(session)
+    if(!remembered&&typeof toast==='function')toast(tr('No se pudo recordar la sesión en este dispositivo.|Could not remember this session on this device.|Bu cihazda sessiya saxlanılmadı.'))
+   }
    catch(e){error(e.name==='ConstraintError'?'Ese perfil ya existe.|That name is in use.|Bu profil artıq mövcuddur.':createMode?failed:byEmail?'Revisa el correo y la contraseña o entra con tu perfil.|Check your email and password or use your profile name.|E-poçtu və şifrəni yoxla və ya profil adı ilə daxil ol.':invalid);el('gatePass').value='';if(el('gateRepeat'))el('gateRepeat').value='';disable(false)}
    finally{busy=false}
   }
@@ -192,6 +214,10 @@ const Profiles=(()=>{
   try{
    database=await connect()
    const accounts=await use('accounts','readonly',s=>s.getAll())
+   if(accounts.length&&!sessionStorage.sakChoose){
+    const session=await resume(accounts).catch(()=>null)
+    if(session)return launch(session)
+   }
    if(accounts.length||sessionStorage.sakChoose||!localStorage.music&&!localStorage.sakOptions)gate(accounts,!accounts.length)
    else launch(null)
   }catch{
@@ -234,8 +260,12 @@ const Profiles=(()=>{
   }
   exit()
  }
- function exit(){sessionStorage.sakChoose='1';if(navigator.mediaSession)navigator.mediaSession.metadata=null;document.body.style.visibility='hidden';location.reload()}
- window.addEventListener('pageshow',e=>{if(profile&&e.persisted)exit()})
+ async function exit(){
+  if(profile){
+   try{await forget()}catch{busy=false;toast(t('No se pudo bloquear la cuenta. Vuelve a intentarlo.|Unable to lock account. Try again.|Hesabı kilidləmək alınmadı. Yenidən cəhd et.'));return}
+  }
+  sessionStorage.sakChoose='1';if(navigator.mediaSession)navigator.mediaSession.metadata=null;document.body.style.visibility='hidden';location.reload()}
+ window.addEventListener('pageshow',e=>{if(profile&&e.persisted)location.reload()})
  entry()
  return {memory,menu,detail,editProfile,initials,lock,exit,snapshot,get history(){return values[snapshotsKey]||[]},get active(){return !!profile},get name(){return shownName()},write:item=>trackTask(storeAudio(item)),remove:id=>trackTask(use('audio','readwrite',s=>s.delete(profile.id+'/'+id)))}
 })()
